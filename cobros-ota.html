@@ -56,12 +56,13 @@ if (!iso) return "—";
 return new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "2-digit" });
 }
 function hoyLima() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }); }
-// Fecha de emisión del comprobante (1 dic, pedido de Dante): hoy o hasta 2 días
-// antes, para cerrar en el mes en que la OTA depositó (ej. el 1-2 de diciembre
-// poder emitir con fecha 30 de noviembre).
+// Fecha de emisión del comprobante (1 dic, pedido de Dante): SOLO los días 1 y 2
+// de cada mes se puede emitir con fecha del mes anterior (hasta 2 días antes),
+// para cerrar en el mes en que la OTA depositó. El resto del mes, siempre hoy.
 function opcionesFechaEmision() {
 const hoy = hoyLima();
-return [0, 1, 2].map((n) => {
+const dia = Number(hoy.slice(8, 10));
+return [0, 1, 2].filter((n) => n === 0 || (dia <= 2 && n >= dia)).map((n) => {
 const d = new Date(hoy + "T12:00:00"); d.setDate(d.getDate() - n);
 const iso = d.toISOString().slice(0, 10);
 const txt = d.toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -70,6 +71,7 @@ return { iso, label: (n === 0 ? "Hoy — " : n === 1 ? "Ayer — " : "Hace 2 dí
 }
 function SelectorFechaEmision({ value, onChange, estilo }) {
 const ops = opcionesFechaEmision();
+if (ops.length <= 1) return null;
 const otroMes = value && value.slice(0, 7) !== hoyLima().slice(0, 7);
 return (
 <label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Fecha de emisión del comprobante<br />
