@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Miski Samay — Areca vs App</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
+input, select, button { font-family: inherit; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 8px; font-size: 13px; border-bottom: 1px solid #2A2730; vertical-align: top; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #9B968E; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+// =====================================================================
+// ARECA vs APP (8 dic 2026) — FASE 1, solo lectura.
+// Hasta el cambio del 16 dic, las reservas de la app siguen llegando de Aloha.
+// Esta pantalla compara lo que tiene Areca con lo que tiene la app para
+// detectar diferencias antes del cambio. No modifica nada.
+// =====================================================================
+const { useState, useEffect, useCallback } = React;
+
+const T = {
+bg: "#0E0D0F", card: "#1C1A20", cardBorder: "#2A2730",
+gold: "#C9A24B", ivory: "#EFEAE1", ivoryMuted: "#9B968E", green: "#6B8F71", red: "#A83E32", amber: "#B88873",
+};
+const API_BASE_URL = "https://miski-samay-backend-production.up.railway.app";
+const SESION_KEY = "ms_staff_sesion";
+
+function cargarSesion() {
+try { const raw = localStorage.getItem(SESION_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+async function apiGet(path) {
+const res = await fetch(`${API_BASE_URL}${path}`);
+let data = null;
+try { data = await res.json(); } catch {}
+if (!res.ok) throw new Error((data && data.error) || `${path} respondió ${res.status}`);
+return data;
+}
+function hoyLima() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }); }
+function sumarDias(f, n) { const d = new Date(f + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function fechaCorta(iso) {
+if (!iso) return "—";
+return new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
+}
+function fmt(n) { return n == null ? "—" : (Number(n) || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+const ESTADO_ARECA = { CONFIRMED: "Confirmada", PENDING: "Pendiente", AWAITING_PAYMENT: "Esperando pago", CHECKED_IN: "Alojado", CHECKED_OUT: "Salió", CANCELLED: "Cancelada", NO_SHOW: "No show", ARCHIVED: "Archivada" };
+
+function Tarjeta({ titulo, valor, color }) {
+return (
+<div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: "12px 14px", minWidth: 130, flex: 1 }}>
+<div style={{ fontSize: 11, color: T.ivoryMuted, textTransform: "uppercase", letterSpacing: ".04em" }}>{titulo}</div>
+<div style={{ fontSize: 26, fontWeight: 700, color: color || T.ivory, marginTop: 4 }}>{valor}</div>
+</div>
+);
+}
+
+function Seccion({ titulo, nota, color, children, vacio }) {
+return (
+<div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderLeft: `3px solid ${color}`, borderRadius: 10, padding: 14, marginTop: 14 }}>
+<div style={{ fontSize: 15, fontWeight: 600 }}>{titulo}</div>
+{nota && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 3 }}>{nota}</div>}
+<div style={{ marginTop: 10, overflowX: "auto" }}>{vacio ? <div style={{ fontSize: 13, color: T.ivoryMuted }}>Ninguna ✓</div> : children}</div>
+</div>
+);
+}
+
+function FilaAreca({ a, extra }) {
+return (
+<tr>
+<td>{a.domo || "—"}</td>
+<td>{fechaCorta(a.llegada)} → {fechaCorta(a.salida)}</td>
+<td>{a.huesped || "—"}</td>
+<td>{a.canal || "—"}</td>
+<td>{ESTADO_ARECA[a.estado] || a.estado}</td>
+<td>{a.referenciaAloha || a.referencia || "—"}</td>
+<td>{a.moneda} {fmt(a.total)}</td>
+{extra}
+</tr>
+);
+}
+
+function PantallaAreca() {
+const [desde, setDesde] = useState(hoyLima());
+const [hasta, setHasta] = useState(sumarDias(hoyLima(), 60));
+const [estado, setEstado] = useState(null);
+const [datos, setDatos] = useState(null);
+const [cargando, setCargando] = useState(false);
+const [error, setError] = useState("");
+
+const cargar = useCallback(async () => {
+setCargando(true); setError("");
+try {
+const est = await apiGet("/api/areca/estado");
+setEstado(est);
+if (est.ok) setDatos(await apiGet(`/api/areca/comparar?desde=${desde}&hasta=${hasta}`));
+else setDatos(null);
+} catch (e) { setError(e.message); }
+setCargando(false);
+}, [desde, hasta]);
+
+useEffect(() => { cargar(); }, []);
+
+const r = datos && datos.resumen;
+return (
+<div style={{ background: T.bg, color: T.ivory, minHeight: "100vh", padding: "18px 16px 40px" }}>
+<div style={{ maxWidth: 1100, margin: "0 auto" }}>
+<a href="index.html" style={{ color: T.gold, fontSize: 13, textDecoration: "none" }}>← Panel principal</a>
+<h1 style={{ fontSize: 22, margin: "10px 0 4px" }}>Areca vs App</h1>
+<div style={{ fontSize: 13, color: T.ivoryMuted }}>Hasta el 16 dic las reservas de la app vienen de Aloha. Aquí se compara con Areca para llegar al cambio sin diferencias. Solo lectura.</div>
+
+<div style={{ display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap", marginTop: 14 }}>
+<label style={{ fontSize: 12, color: T.ivoryMuted }}>Desde<br /><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} style={inp} /></label>
+<label style={{ fontSize: 12, color: T.ivoryMuted }}>Hasta<br /><input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} style={inp} /></label>
+<button onClick={cargar} disabled={cargando} style={{ background: T.gold, color: "#111", border: 0, borderRadius: 8, padding: "9px 16px", fontWeight: 600, cursor: "pointer" }}>{cargando ? "Comparando…" : "Comparar"}</button>
+</div>
+
+{error && <div style={{ marginTop: 14, color: "#fff", background: T.red, padding: 10, borderRadius: 8, fontSize: 13 }}>{error}</div>}
+{estado && !estado.ok && (
+<div style={{ marginTop: 14, background: "#2a2216", border: `1px solid ${T.amber}`, padding: 12, borderRadius: 8, fontSize: 13 }}>
+{estado.configurado ? `No se pudo conectar con Areca: ${estado.mensaje}` : "Falta la clave de Areca. En Areca: Configuración → Claves API → Crear clave API. Luego en Railway → Variables, agrega ARECA_API_KEY con esa clave."}
+</div>
+)}
+
+{r && (
+<>
+<div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
+<Tarjeta titulo="En Areca" valor={r.arecaActivas} />
+<Tarjeta titulo="En la app" valor={r.app} />
+<Tarjeta titulo="Coinciden" valor={r.coinciden} color={T.green} />
+<Tarjeta titulo="Fecha corrida ±1" valor={r.fechaCorrida} color={T.amber} />
+<Tarjeta titulo="Solo en Areca" valor={r.soloEnAreca} color={r.soloEnAreca ? T.red : T.green} />
+<Tarjeta titulo="Solo en la app" valor={r.soloEnApp} color={r.soloEnApp ? T.red : T.green} />
+</div>
+
+<Seccion titulo="Solo en Areca" nota="Están en Areca pero la app no las tiene en ese domo y fechas. Revisa si faltan en Aloha o si el domo es otro." color={T.red} vacio={!datos.soloEnAreca.length}>
+<table><thead><tr><th>Domo</th><th>Fechas</th><th>Huésped</th><th>Canal</th><th>Estado</th><th>Ref.</th><th>Total</th></tr></thead>
+<tbody>{datos.soloEnAreca.map((a, i) => <FilaAreca key={i} a={a} />)}</tbody></table>
+</Seccion>
+
+<Seccion titulo="Solo en la app" nota="Están en la app (vienen de Aloha) pero no en Areca. Hay que cargarlas en Areca antes del 16 dic." color={T.red} vacio={!datos.soloEnApp.length}>
+<table><thead><tr><th>Domo</th><th>Fechas</th><th>Huésped</th><th>Canal</th><th>Estado</th></tr></thead>
+<tbody>{datos.soloEnApp.map((x, i) => (
+<tr key={i}><td>{x.domo || "sin domo"}</td><td>{fechaCorta(x.llegada)} → {fechaCorta(x.salida)}</td><td>{x.huesped || "—"}</td><td>{x.canal || "—"}</td><td>{x.estado}</td></tr>
+))}</tbody></table>
+</Seccion>
+
+<Seccion titulo="Mismo domo, fecha corrida 1 día" nota="Casi seguro es el desfase conocido del calendario de Aloha. Solo verificar." color={T.amber} vacio={!datos.fechaCorrida.length}>
+<table><thead><tr><th>Domo</th><th>Areca</th><th>Huésped</th><th>Canal</th><th>Estado</th><th>Ref.</th><th>Total</th><th>App</th></tr></thead>
+<tbody>{datos.fechaCorrida.map((p, i) => <FilaAreca key={i} a={p.areca} extra={<td>{fechaCorta(p.app.llegada)} → {fechaCorta(p.app.salida)}</td>} />)}</tbody></table>
+</Seccion>
+
+<Seccion titulo={`Coinciden (${datos.coinciden.length})`} color={T.green} vacio={!datos.coinciden.length}>
+<table><thead><tr><th>Domo</th><th>Fechas</th><th>Huésped (Areca)</th><th>Canal</th><th>Estado</th><th>Ref.</th><th>Total</th></tr></thead>
+<tbody>{datos.coinciden.map((p, i) => <FilaAreca key={i} a={p.areca} />)}</tbody></table>
+</Seccion>
+</>
+)}
+</div>
+</div>
+);
+}
+const inp = { background: "#151318", color: "#EFEAE1", border: "1px solid #2A2730", borderRadius: 8, padding: "8px 10px", marginTop: 4 };
+
+function AppGate() {
+const sesion = cargarSesion();
+if (!sesion) {
+return (
+<div style={{ background: T.bg, color: T.ivory, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12 }}>
+<div style={{ fontSize: 14 }}>Primero debes iniciar sesión.</div>
+<a href="index.html" style={{ color: T.gold, fontSize: 13 }}>← Ir al panel principal</a>
+</div>
+);
+}
+return <PantallaAreca />;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<AppGate />);
+</script>
+</body>
+</html>
