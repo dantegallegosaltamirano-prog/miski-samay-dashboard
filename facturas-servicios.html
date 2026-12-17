@@ -196,7 +196,8 @@ padding: "12px 0", fontSize: 14, fontWeight: 700, cursor: enviando ? "default" :
 );
 }
 
-function FilaFactura({ f, onMarcarPagado, onReintentar, onDescartar }) {
+function FilaFactura({ f, onMarcarPagado, onReintentar, onDescartar, onAnular }) {
+const [anulando, setAnulando] = useState(false);
 const hoy = hoyISO();
 const vencida = f.estado_pago === "pendiente" && String(f.fecha_vencimiento).slice(0, 10) < hoy;
 const dias = diasEntre(hoy, f.fecha_vencimiento);
@@ -227,7 +228,7 @@ Emitida: {fechaCorta(f.fecha_emision)} · Vence: {fechaCorta(f.fecha_vencimiento
 {f.moneda === "PEN" ? "S/" : "US$"} {Number(f.monto).toFixed(2)}
 </div>
 <div style={{ fontSize: 11, color: f.comprobante_estado === "emitido" ? T.green : f.comprobante_estado === "error" ? T.red : T.ivoryMuted, marginTop: 2 }}>
-{f.comprobante_estado === "emitido" ? `✅ ${f.numero_comprobante || "emitida"}` : f.comprobante_estado === "error" ? "⚠️ error al emitir" : "⏳ pendiente"}
+{f.comprobante_estado === "emitido" ? `✅ ${f.numero_comprobante || "emitida"}` : f.comprobante_estado === "anulado" ? `🚫 ${f.numero_comprobante || ""} anulada` : f.comprobante_estado === "error" ? "⚠️ error al emitir" : "⏳ pendiente"}
 </div>
 </div>
 </div>
@@ -270,8 +271,19 @@ background: "transparent", border: `1px solid ${T.green}`, color: T.green, borde
 </button>
 )
 )}
-{f.estado_pago === "pagado" && (
+{f.estado_pago === "pagado" && f.comprobante_estado !== "anulado" && (
 <span style={{ fontSize: 11.5, color: T.green }}>✓ Pagado el {fechaCorta(f.fecha_pago)}</span>
+)}
+{f.comprobante_estado === "emitido" && (
+anulando ? (
+<React.Fragment>
+<span style={{ fontSize: 11, color: "#D98A7D" }}>¿Ya la anulaste en HaylliERP?</span>
+<button onClick={async () => { setProcesando(true); await onAnular(f.id); setProcesando(false); setAnulando(false); }} disabled={procesando} style={{ background: T.red, color: "#fff", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}>{procesando ? "..." : "Sí, marcar anulada"}</button>
+<button onClick={() => setAnulando(false)} style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 8, padding: "5px 10px", fontSize: 11.5, cursor: "pointer" }}>No</button>
+</React.Fragment>
+) : (
+<button onClick={() => setAnulando(true)} style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 8, padding: "5px 10px", fontSize: 11.5, cursor: "pointer" }}>🚫 Marcar anulada</button>
+)
 )}
 </div>
 </div>
@@ -296,6 +308,10 @@ async function marcarPagado(id) {
 await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/marcar-pagado`, { method: "POST" });
 cargar();
 }
+async function anular(id) {
+await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/marcar-anulada`, { method: "POST" });
+cargar();
+}
 async function descartar(id) {
 await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/descartar`, { method: "POST" });
 cargar();
@@ -305,8 +321,8 @@ await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/reintentar`, { method:
 cargar();
 }
 
-const pendientes = (facturas || []).filter((f) => f.estado_pago === "pendiente");
-const pagadas = (facturas || []).filter((f) => f.estado_pago === "pagado");
+const pendientes = (facturas || []).filter((f) => f.estado_pago === "pendiente" && f.comprobante_estado !== "anulado");
+const pagadas = (facturas || []).filter((f) => f.estado_pago === "pagado" || f.comprobante_estado === "anulado");
 const vencidas = pendientes.filter((f) => f.comprobante_estado === "emitido" && String(f.fecha_vencimiento).slice(0, 10) < hoyISO());
 const totalPorCobrarPen = pendientes.filter(f => f.moneda === "PEN").reduce((a, f) => a + Number(f.monto), 0);
 const totalPorCobrarUsd = pendientes.filter(f => f.moneda === "USD").reduce((a, f) => a + Number(f.monto), 0);
@@ -349,7 +365,7 @@ return (
 ) : (
 <div style={{ marginBottom: 20 }}>
 {pendientes.map((f) => (
-<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} />
+<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} onAnular={anular} />
 ))}
 </div>
 )}
@@ -362,7 +378,7 @@ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 13, fo
 {verPagadas ? "▾" : "▸"} Pagadas ({pagadas.length})
 </button>
 {verPagadas && pagadas.map((f) => (
-<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} />
+<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} onAnular={anular} />
 ))}
 </div>
 )}
