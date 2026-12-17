@@ -35,7 +35,8 @@ return raw ? JSON.parse(raw) : null;
 }
 
 function hoyISO() {
-return new Date().toISOString().slice(0, 10);
+// Fecha de hoy en Perú (con toISOString, después de las 7 p. m. salía la de mañana)
+return new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 }
 function sumarDias(fechaISO, dias) {
 const d = new Date(fechaISO + "T00:00:00");
@@ -49,8 +50,8 @@ if (isNaN(d.getTime())) return "—";
 return d.toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });
 }
 function diasEntre(desdeISO, hastaISO) {
-const a = new Date(desdeISO + "T00:00:00");
-const b = new Date(hastaISO + "T00:00:00");
+const a = new Date(String(desdeISO).slice(0, 10) + "T00:00:00");
+const b = new Date(String(hastaISO).slice(0, 10) + "T00:00:00");
 return Math.round((b - a) / 86400000);
 }
 
@@ -195,9 +196,9 @@ padding: "12px 0", fontSize: 14, fontWeight: 700, cursor: enviando ? "default" :
 );
 }
 
-function FilaFactura({ f, onMarcarPagado, onReintentar }) {
+function FilaFactura({ f, onMarcarPagado, onReintentar, onDescartar }) {
 const hoy = hoyISO();
-const vencida = f.estado_pago === "pendiente" && f.fecha_vencimiento < hoy;
+const vencida = f.estado_pago === "pendiente" && String(f.fecha_vencimiento).slice(0, 10) < hoy;
 const dias = diasEntre(hoy, f.fecha_vencimiento);
 const [confirmando, setConfirmando] = useState(false);
 const [procesando, setProcesando] = useState(false);
@@ -242,6 +243,11 @@ Emitida: {fechaCorta(f.fecha_emision)} · Vence: {fechaCorta(f.fecha_vencimiento
 background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "5px 10px", fontSize: 11.5, cursor: "pointer",
 }}>
 {procesando ? "Reintentando..." : "Reintentar emisión"}
+</button>
+<button onClick={async () => { setProcesando(true); await onDescartar(f.id); setProcesando(false); }} disabled={procesando} title="Borra este intento: nunca llegó a SUNAT" style={{
+background: "transparent", border: `1px solid ${T.red}`, color: "#D98A7D", borderRadius: 8, padding: "5px 10px", fontSize: 11.5, cursor: "pointer",
+}}>
+Descartar
 </button>
 </React.Fragment>
 )}
@@ -290,6 +296,10 @@ async function marcarPagado(id) {
 await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/marcar-pagado`, { method: "POST" });
 cargar();
 }
+async function descartar(id) {
+await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/descartar`, { method: "POST" });
+cargar();
+}
 async function reintentar(id) {
 await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/reintentar`, { method: "POST" });
 cargar();
@@ -297,7 +307,7 @@ cargar();
 
 const pendientes = (facturas || []).filter((f) => f.estado_pago === "pendiente");
 const pagadas = (facturas || []).filter((f) => f.estado_pago === "pagado");
-const vencidas = pendientes.filter((f) => f.comprobante_estado === "emitido" && f.fecha_vencimiento < hoyISO());
+const vencidas = pendientes.filter((f) => f.comprobante_estado === "emitido" && String(f.fecha_vencimiento).slice(0, 10) < hoyISO());
 const totalPorCobrarPen = pendientes.filter(f => f.moneda === "PEN").reduce((a, f) => a + Number(f.monto), 0);
 const totalPorCobrarUsd = pendientes.filter(f => f.moneda === "USD").reduce((a, f) => a + Number(f.monto), 0);
 
@@ -339,7 +349,7 @@ return (
 ) : (
 <div style={{ marginBottom: 20 }}>
 {pendientes.map((f) => (
-<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} />
+<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} />
 ))}
 </div>
 )}
@@ -352,7 +362,7 @@ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 13, fo
 {verPagadas ? "▾" : "▸"} Pagadas ({pagadas.length})
 </button>
 {verPagadas && pagadas.map((f) => (
-<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} />
+<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} />
 ))}
 </div>
 )}
