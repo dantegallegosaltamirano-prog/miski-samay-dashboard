@@ -180,6 +180,7 @@ Para servicios que no vienen de una reserva de hospedaje — por ejemplo, alquil
 </div>
 
 <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+<button onClick={() => setFechaVencimiento(fechaEmision)} style={{ background: "transparent", border: `1px solid ${T.gold}`, color: T.ivory, borderRadius: 8, padding: "6px 10px", fontSize: 11.5, cursor: "pointer" }}>Contado (ya pagó)</button>
 <button onClick={() => setFechaVencimiento(sumarDias(fechaEmision, 30))} style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 8, padding: "6px 10px", fontSize: 11.5, cursor: "pointer" }}>+30 días</button>
 <button onClick={() => setFechaVencimiento(sumarDias(fechaEmision, 60))} style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 8, padding: "6px 10px", fontSize: 11.5, cursor: "pointer" }}>+60 días</button>
 </div>
