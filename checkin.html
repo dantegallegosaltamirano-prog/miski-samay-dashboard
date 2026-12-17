@@ -104,12 +104,16 @@ for (let d = new Date(inicio); d < fin; d.setDate(d.getDate() + 1)) {
 fechas.push(new Date(d).toISOString().slice(0, 10));
 }
 setReserva({
-id: data.id, canal: data.canal_origen || "Directo",
+id: data.id, canal: ((!data.canal_origen || data.canal_origen === "Directo") && data.areca_canal) ? data.areca_canal : (data.canal_origen || "Directo"),
 huespedPax: data.adultos || 1, fechas,
 huespedNombre: data.huesped,
 correo: data.huesped_email || "", celular: data.huesped_celular || "", domo: data.domo_codigo || null,
 alohaCodigo: data.aloha_codigo || null, alohaTotal: data.aloha_total, alohaPagado: data.aloha_pagado,
 alohaMoneda: data.aloha_moneda || null, alohaAdultos: data.aloha_adultos || null,
+// Areca (desde el 16 dic): canal, tarifa y pago de la reserva
+arecaReferencia: data.areca_referencia || null, arecaCanal: data.areca_canal || null, arecaTarifa: data.areca_tarifa || null,
+arecaTotal: data.areca_total, arecaPagado: data.areca_pagado, arecaSaldo: data.areca_saldo,
+arecaMoneda: data.areca_moneda || null, arecaAdultos: data.areca_adultos || null, arecaNinos: data.areca_ninos || null,
 etiquetaFechas: `${fechas.length} noche(s)`,
 });
 setCargando(false);
@@ -178,7 +182,9 @@ if (Array.isArray(data)) setDomosOcupados(data.map(d => d.codigo));
 React.useEffect(() => {
 if (reserva) {
 setCanal(reserva.canal);
-setNoches(reserva.fechas.map((f) => ({ fecha: f, base: (reserva.canal === "Directo" && reserva.alohaTotal && (reserva.alohaMoneda || "USD") === "USD" && reserva.fechas.length) ? (Number(reserva.alohaTotal) / reserva.fechas.length).toFixed(2) : "", impuesto: "", servicio: "", comision: "" })));
+const totalRef = reserva.arecaTotal != null ? reserva.arecaTotal : reserva.alohaTotal;
+const monedaRef = (reserva.arecaTotal != null ? reserva.arecaMoneda : reserva.alohaMoneda) || "USD";
+setNoches(reserva.fechas.map((f) => ({ fecha: f, base: (reserva.canal === "Directo" && totalRef && monedaRef === "USD" && reserva.fechas.length) ? (Number(totalRef) / reserva.fechas.length).toFixed(2) : "", impuesto: "", servicio: "", comision: "" })));
 if (reserva.correo) setCorreo((v) => v || reserva.correo);
 if (reserva.celular) setCelular((v) => v || reserva.celular);
 if (reserva.domo) setDomoSel((v) => v || reserva.domo);
@@ -341,7 +347,7 @@ if (!celular) { alert("Ingresa el celular del huésped antes de continuar."); re
 if (!correo) { alert("Ingresa el correo del huésped antes de continuar."); return; }
 if (canal === "Directo" && !canalConfirmado) {
 setCanalFalta(true);
-alert("Confirma que revisaste en Aloha que esta reserva es DIRECTA (no Booking ni Expedia). Marca la casilla junto al canal.");
+alert("Confirma que revisaste en Areca que esta reserva es DIRECTA (no Booking ni Expedia). Marca la casilla junto al canal.");
 return;
 }
 setCanalFalta(false);
@@ -515,7 +521,30 @@ return (
 <div style={{ fontSize: 11, color: T.ivoryMuted, marginBottom: 10 }}>
 Por ahora se llenan a mano (el escaneo automático vuelve cuando esté lista la conexión con Aloha en setiembre).
 </div>
-{reserva && reserva.alohaCodigo && (
+{reserva && (reserva.arecaReferencia || reserva.arecaCanal) && (() => {
+const mon = reserva.arecaMoneda || "USD";
+const total = reserva.arecaTotal != null ? Number(reserva.arecaTotal) : null;
+const pagado = reserva.arecaPagado != null ? Number(reserva.arecaPagado) : null;
+const saldo = reserva.arecaSaldo != null ? Number(reserva.arecaSaldo) : (total != null && pagado != null ? total - pagado : null);
+let estadoPago = { txt: "Pago sin dato en Areca: revisar", color: T.ivoryMuted };
+if (pagado != null && total != null) {
+if (pagado <= 0) estadoPago = { txt: "SIN PAGO", color: T.red };
+else if (saldo != null && saldo > 0.009) estadoPago = { txt: "PAGO PARCIAL", color: T.amber };
+else estadoPago = { txt: "PAGADO", color: T.green };
+}
+return (
+<div style={{ fontSize: 12.5, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "10px 12px", marginBottom: 8 }}>
+<div style={{ fontWeight: 600, marginBottom: 6 }}>📥 Reserva en Areca {reserva.arecaReferencia ? `(${reserva.arecaReferencia})` : ""}</div>
+<div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 12px" }}>
+<span style={{ color: T.ivoryMuted }}>Canal</span><b>{reserva.arecaCanal || "Sin dato"}</b>
+<span style={{ color: T.ivoryMuted }}>Tarifa</span><span>{reserva.arecaTarifa || "Sin dato"}{total != null ? ` · Total ${mon} ${total.toFixed(2)}` : ""}</span>
+<span style={{ color: T.ivoryMuted }}>Pago</span><span><b style={{ color: estadoPago.color }}>{estadoPago.txt}</b>{pagado != null ? ` · Pagado ${mon} ${pagado.toFixed(2)}` : ""}{saldo != null ? ` · Saldo ${mon} ${saldo.toFixed(2)}` : ""}</span>
+{(reserva.arecaAdultos || reserva.arecaNinos) ? (<><span style={{ color: T.ivoryMuted }}>Huéspedes</span><span>{reserva.arecaAdultos || 0} adulto(s){reserva.arecaNinos ? ` · ${reserva.arecaNinos} niño(s)` : ""}</span></>) : null}
+</div>
+</div>
+);
+})()}
+{reserva && reserva.alohaCodigo && !reserva.arecaReferencia && (
 <div style={{ fontSize: 12, color: T.ivoryMuted, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "8px 10px", marginBottom: 8 }}>
 📥 Datos traídos de Aloha ({reserva.alohaCodigo}){reserva.alohaTotal != null ? ` · Total ${reserva.alohaMoneda || "USD"} ${Number(reserva.alohaTotal).toFixed(2)}` : ""}{Number(reserva.alohaPagado) > 0 ? ` · Ya pagado ${reserva.alohaMoneda || "USD"} ${Number(reserva.alohaPagado).toFixed(2)}` : ""}{reserva.alohaAdultos ? ` · ${reserva.alohaAdultos} adulto(s)` : ""}. Revisa y completa lo que falte (canal, documento, país).
 </div>
@@ -587,20 +616,20 @@ style={{ background: T.bg, border: `1px solid ${T.cardBorder}`, color: T.ivory, 
 {(() => {
 // Canal detectado por Aloha (iCal) o por el formulario de pre-llegada.
 const OTAS = ["Booking.com", "Expedia", "Airbnb", "HyperGuest", "Lima Tours"];
-const detectados = [reserva?.canal, prellegada?.canal].filter((c) => c && OTAS.includes(c));
+const detectados = [reserva?.arecaCanal, reserva?.canal, prellegada?.canal].filter((c) => c && OTAS.includes(c));
 const otaDetectada = detectados.find((c) => c !== canal);
 return (
 <React.Fragment>
 {otaDetectada && (
 <div style={{ background: "rgba(168,62,50,0.15)", border: `1px solid ${T.red}`, color: "#E8B4AC", borderRadius: 8, padding: "8px 10px", fontSize: 12, marginBottom: 10 }}>
-⚠️ Aloha / el formulario indican <b>{otaDetectada}</b>, pero elegiste <b>{canal}</b>. Revísalo en Aloha antes de continuar.
+⚠️ Areca / el formulario indican <b>{otaDetectada}</b>, pero elegiste <b>{canal}</b>. Revísalo en Areca antes de continuar.
 </div>
 )}
 {canal === "Directo" && (
 <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, marginBottom: 10, padding: "8px 10px", borderRadius: 8, cursor: "pointer",
 border: `1px solid ${canalFalta ? T.red : T.cardBorder}`, background: canalFalta ? "rgba(168,62,50,0.12)" : "transparent" }}>
 <input type="checkbox" checked={canalConfirmado} onChange={(e) => { setCanalConfirmado(e.target.checked); if (e.target.checked) setCanalFalta(false); }} />
-<span>Confirmé en Aloha que esta reserva es <b>DIRECTA</b> (no viene de Booking.com ni Expedia). <span style={{ color: T.ivoryMuted }}>Si es de una OTA, cambia el canal: así pasa a Cobros de OTA.</span></span>
+<span>Confirmé en Areca que esta reserva es <b>DIRECTA</b> (no viene de Booking.com ni Expedia). <span style={{ color: T.ivoryMuted }}>Si es de una OTA, cambia el canal: así pasa a Cobros de OTA.</span></span>
 </label>
 )}
 </React.Fragment>
