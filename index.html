@@ -476,6 +476,18 @@ const [marcado, setMarcado] = useState(0);
 const [msg, setMsg] = useState(null);
 const [ocupado, setOcupado] = useState(false);
 const buscador = React.useRef(null);
+const [pedidos, setPedidos] = useState([]);
+const cargarPedidos = () => { if (!id) return; fetch(`${API_BASE_URL}/api/pedidos-huesped/pendientes?t=${Date.now()}`).then((r) => r.json()).then((d) => setPedidos((Array.isArray(d) ? d : []).filter((p) => String(p.reserva_id) === String(id)))).catch(() => {}); };
+useEffect(() => { setPedidos([]); cargarPedidos(); const t = setInterval(cargarPedidos, 30000); return () => clearInterval(t); }, [id]);
+async function resolverPedido(p, aceptar) {
+const motivo = aceptar ? null : prompt("Motivo del rechazo (lo verá el huésped):", "No disponible por ahora");
+if (!aceptar && motivo === null) return;
+const ses = cargarSesion() || {};
+try { await apiPost(`/api/pedidos-huesped/${p.id}/${aceptar ? "aceptar" : "rechazar"}`, aceptar ? { staffId: ses.id || null } : { staffId: ses.id || null, motivo });
+setMsg({ ok: true, t: aceptar ? "✓ Pedido aceptado: ya está cargado como consumo." : "Pedido rechazado." }); }
+catch (e) { setMsg({ ok: false, t: "No se pudo actualizar el pedido: " + e.message }); }
+cargarPedidos(); cargar();
+}
 const cargar = () => { if (!id) return; fetch(`${API_BASE_URL}/api/reservas/${id}/consumos`).then((r) => r.json()).then((d) => setLista(Array.isArray(d) ? d : [])).catch(() => setLista([])); };
 useEffect(() => { setLista(null); setLinea(vacia); setMsg(null); cargar(); }, [id]);
 useEffect(() => { if (PRODUCTOS_CACHE) return; fetch(`${API_BASE_URL}/api/productos`).then((r) => r.json()).then((d) => { PRODUCTOS_CACHE = Array.isArray(d) ? d : []; setProductos(PRODUCTOS_CACHE); }).catch(() => {}); }, []);
@@ -514,6 +526,14 @@ return (
 <div style={{ fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, textTransform: "uppercase" }}>🍽️ Consumos del {dm} (pasan solos al check-out)</div>
 <div style={{ fontSize: 13 }}>Total cargado: <b style={{ color: T.gold }}>S/ {total.toFixed(2)}</b></div>
 </div>
+{pedidos.length > 0 && <div style={{ border: `1px solid ${T.amber}`, borderRadius: 8, padding: 10, marginTop: 10, background: "rgba(217,164,65,0.08)" }}>
+<div style={{ fontSize: 11, fontWeight: 800, color: T.amber, textTransform: "uppercase", letterSpacing: 0.5 }}>📱 Pedidos desde su celular por confirmar ({pedidos.length})</div>
+{pedidos.map((p) => { const its = Array.isArray(p.items) ? p.items : []; const tot = its.reduce((a, i) => a + Number(i.precio || i.precio_unitario || 0) * Number(i.cantidad || 1), 0);
+return <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "7px 0", borderBottom: `1px dashed ${T.cardBorder}` }}>
+<div style={{ fontSize: 12.5 }}><span style={{ color: T.ivoryMuted }}>{fFecha(p.creado_en)} · </span>{its.map((i) => `${i.cantidad || 1} x ${i.nombre || i.descripcion || "?"}`).join(", ") || "Pedido"}{tot > 0 && <b style={{ color: T.gold }}> · S/ {tot.toFixed(2)}</b>}{p.nota && <div style={{ fontSize: 11.5, color: T.ivoryMuted }}>Nota: {p.nota}</div>}</div>
+<div style={{ display: "flex", gap: 6 }}><button onClick={() => resolverPedido(p, true)} style={{ background: T.green, color: T.bg, border: "none", borderRadius: 7, padding: "6px 11px", fontWeight: 800, fontSize: 12, cursor: "pointer" }}>✓ Aceptar y cargar</button>
+<button onClick={() => resolverPedido(p, false)} style={{ background: "transparent", color: "#D98A7D", border: "1px solid #D98A7D", borderRadius: 7, padding: "6px 10px", fontSize: 12, cursor: "pointer" }}>Rechazar</button></div></div>; })}
+</div>}
 {estado !== "check_in" && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>{cerrada ? "Esta estadía ya tiene check-out." : "Aún no hizo check-in: puedes cargar consumos igual, quedan en su cuenta."}</div>}
 {!cerrada && <div style={{ marginTop: 10 }}>
 <div style={{ display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap" }}>
