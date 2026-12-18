@@ -397,6 +397,7 @@ const [verCanceladas, setVerCanceladas] = useState(false);
 const [buscar, setBuscar] = useState("");
 const [nombre, setNombre] = useState("");
 const [nombreQ, setNombreQ] = useState("");
+const [soloSinAreca, setSoloSinAreca] = useState(false);
 useEffect(() => { const t = setTimeout(() => setNombreQ(nombre.trim().length >= 2 ? nombre.trim() : ""), 400); return () => clearTimeout(t); }, [nombre]);
 const [lista, setLista] = useState(null);
 const [error, setError] = useState("");
@@ -404,11 +405,11 @@ const [abierta, setAbierta] = useState(null);
 
 function cargar() {
 setError("");
-fetch(`${API_BASE_URL}/api/reservas-lista?anio=${anio}&mes=${mes}&por=${por}${nombreQ ? "&nombre=" + encodeURIComponent(nombreQ) : ""}`).then((r) => r.json()).then((d) => {
+fetch(`${API_BASE_URL}/api/reservas-lista?anio=${anio}&mes=${mes}&por=${por}${nombreQ ? "&nombre=" + encodeURIComponent(nombreQ) : ""}${soloSinAreca ? "&sinAreca=1" : ""}`).then((r) => r.json()).then((d) => {
 if (Array.isArray(d)) setLista(d); else { setLista([]); setError(d.error || "No se pudo cargar"); }
 }).catch(() => { setLista([]); setError("No se pudo conectar con el backend."); });
 }
-useEffect(() => { setLista(null); cargar(); }, [anio, mes, por, nombreQ]);
+useEffect(() => { setLista(null); cargar(); }, [anio, mes, por, nombreQ, soloSinAreca]);
 // Reservas que quedaron solo en la app (venían de Aloha y no existen en Areca, ej. pruebas)
 function anular(r) {
 if (!window.confirm(`¿Anular en la app la reserva de ${r.huesped || "sin nombre"} (${fechaCorta(r.fecha_llegada)} – ${fechaCorta(r.fecha_salida)}, ${r.domo_codigo || ""})?\n\nNo está en Areca. Esto solo la quita de la app; no cambia nada en Areca ni en los canales.`)) return;
@@ -452,7 +453,8 @@ return (
 <label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Año<br /><select style={sel} value={anio} onChange={(e) => setAnio(Number(e.target.value))}>{anios.map((a) => <option key={a} value={a}>{a}</option>)}</select></label>
 <label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Mes<br /><select style={sel} value={mes} onChange={(e) => setMes(Number(e.target.value))}>{MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
 <div style={{ fontSize: 11.5, color: T.ivoryMuted }}>Ver por<br />
-<div style={{ display: "flex", gap: 6, marginTop: 3 }}><Chip activo={por === "reserva"} onClick={() => setPor("reserva")}>Fecha de reserva</Chip><Chip activo={por === "llegada"} onClick={() => setPor("llegada")}>Fecha de llegada</Chip></div></div>
+<div style={{ display: "flex", gap: 6, marginTop: 3 }}><Chip activo={por === "reserva"} onClick={() => setPor("reserva")}>Fecha de reserva</Chip><Chip activo={por === "llegada"} onClick={() => setPor("llegada")}>Fecha de llegada</Chip>
+<Chip activo={soloSinAreca} onClick={() => setSoloSinAreca(!soloSinAreca)}>⚠️ No están en Areca</Chip></div></div>
 <label style={{ fontSize: 11.5, color: T.ivoryMuted, flex: "1 1 220px" }}>Nombre o apellido (busca en todas las fechas)<br />
 <div style={{ display: "flex", gap: 4 }}><input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="👤 Ej. Estroff, Harry..." style={{ ...sel, flex: 1, borderColor: nombre.trim() ? T.amber : T.cardBorder }} />
 {nombre && <button onClick={() => setNombre("")} style={{ ...sel, cursor: "pointer" }}>✕</button>}</div></label>
@@ -461,7 +463,7 @@ return (
 </div>
 
 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginTop: 14 }}>
-{[[base.length, nombreQ ? `reservas de "${nombreQ}"` : "reservas del mes", T.ivory], [confirmadas, "confirmadas", T.green], [base.length - confirmadas, "por confirmar", T.amber]].map(([n, l, c]) => (
+{[[base.length, soloSinAreca ? "vigentes que NO están en Areca" : nombreQ ? `reservas de "${nombreQ}"` : "reservas del mes", T.ivory], [confirmadas, "confirmadas", T.green], [base.length - confirmadas, "por confirmar", T.amber]].map(([n, l, c]) => (
 <div key={l} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "12px 14px", textAlign: "center" }}>
 <div style={{ fontSize: 22, fontWeight: 800, color: c }}>{n}</div><div style={{ fontSize: 11.5, color: T.ivoryMuted }}>{l}</div></div>
 ))}
@@ -501,7 +503,7 @@ return (
 <div style={{ fontSize: 11, color: T.ivoryMuted }}>{[r.huesped_pais, r.huesped_celular, r.huesped_email].filter(Boolean).join(" · ")}</div></td>
 <td style={td}>{(() => { const c = CANALES.find((x) => x.k === k); return <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "3px 10px", fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap", display: "inline-block" }}>{c.n}</span>; })()}</td>
 <td style={td}><div>{refDe(r) || "—"}</div>{refArecaDe(r) ? <div style={{ fontSize: 10.5, color: T.ivoryMuted }}>Areca {refArecaDe(r)}</div>
-: !cancelada && <div style={{ marginTop: 3 }}><div style={{ fontSize: 10.5, color: "#D98A7D", fontWeight: 700 }}>⚠️ No está en Areca</div>
+: !cancelada && String(r.fecha_salida || "").slice(0, 10) >= hoy && <div style={{ marginTop: 3 }}><div style={{ fontSize: 10.5, color: "#D98A7D", fontWeight: 700 }}>⚠️ No está en Areca</div>
 {["confirmada", "pendiente"].includes(r.estado) && <button onClick={() => anular(r)} style={{ marginTop: 3, background: "transparent", color: "#D98A7D", border: "1px solid #D98A7D", borderRadius: 6, padding: "2px 8px", fontSize: 10.5, cursor: "pointer" }}>Anular en la app</button>}</div>}</td>
 <td style={td}>{r.domo_codigo || "—"}</td>
 <td style={td}>{fechaCorta(r.fecha_llegada)}</td>
