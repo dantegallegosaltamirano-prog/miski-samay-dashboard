@@ -271,10 +271,54 @@ const k = t.includes("booking") ? "booking" : t.includes("expedia") ? "expedia" 
 return CAL_CANALES.find((c) => c.k === k);
 }
 function calSumar(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+// Ventana al hacer clic en un huésped del calendario: botones a check-in, consumos y check-out
+function AccionesHuesped({ b, dm, hoy, fc, onCerrar }) {
+const c = calCanal(b.canal);
+const info = (b.por_domo || {})[dm] || (b.reserva_ids && b.reserva_ids.length === 1 ? { reserva_id: b.reserva_ids[0] } : null);
+const id = info && info.reserva_id;
+const estado = info && info.estado;
+const etiquetaEstado = { confirmada: "Por llegar", pendiente: "Por llegar", check_in: "Alojado", check_out: "Salió (check-out hecho)", cancelada: "Cancelada" }[estado] || "";
+const llegaHoy = b.llegada === hoy, saleHoy = b.salida === hoy;
+const botones = [
+{ k: "in", txt: "→ Check-in", href: `checkin.html?id=${id}`, activo: !estado || estado === "confirmada" || estado === "pendiente" },
+{ k: "cons", txt: "🍽️ Agregar consumos", href: `consumo.html?id=${id}`, activo: estado === "check_in" },
+{ k: "out", txt: "← Check-out", href: `checkout.html?id=${id}`, activo: estado === "check_in" },
+];
+const recomendado = estado === "check_in" ? (saleHoy ? "out" : "cons") : "in";
+return (
+<div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
+<div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(440px, 100%)", color: T.ivory }}>
+<div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+<div>
+<div style={{ fontSize: 17, fontWeight: 800 }}>{b.huesped || "Sin nombre"}</div>
+<div style={{ fontSize: 12.5, color: T.ivoryMuted, marginTop: 3 }}>{dm} · {fc(b.llegada)} → {fc(b.salida)}{llegaHoy ? " · llega hoy" : saleHoy ? " · sale hoy" : ""}</div>
+</div>
+<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 18, cursor: "pointer" }}>✕</button>
+</div>
+<div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 10, fontSize: 12.5 }}>
+<span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{c.n}</span>
+{b.referencia && <span style={{ color: T.ivoryMuted }}>N.º {b.referencia}</span>}
+{etiquetaEstado && <span style={{ color: estado === "check_in" ? T.green : T.gold, fontWeight: 700 }}>{etiquetaEstado}</span>}
+</div>
+{b.total != null && <div style={{ fontSize: 12.5, marginTop: 8 }}>Total {b.moneda || "USD"} {Number(b.total).toFixed(2)} · Pagado {Number(b.pagado || 0).toFixed(2)} · <b style={{ color: (b.saldo || 0) > 0.5 ? T.amber : T.green }}>Saldo {Number(b.saldo || 0).toFixed(2)}</b></div>}
+{b.notas && <div style={{ fontSize: 12, marginTop: 8, background: "rgba(201,162,75,0.10)", borderRadius: 6, padding: "6px 8px" }}>📝 {b.notas}</div>}
+{id ? (
+<div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+{botones.map((x) => <a key={x.k} href={x.href} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "11px 14px", fontWeight: 700, fontSize: 14,
+background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomendado ? T.bg : x.activo ? T.ivory : T.ivoryMuted, border: `1px solid ${x.k === recomendado ? T.gold : T.cardBorder}`, opacity: x.activo ? 1 : 0.6 }}>{x.txt}</a>)}
+<a href="reservas.html" style={{ textAlign: "center", color: T.ivoryMuted, fontSize: 12.5, marginTop: 2 }}>✉️ Enviar confirmación</a>
+</div>
+) : <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 14 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min). Intenta en un rato.</div>}
+</div>
+</div>
+);
+}
+
 function CalendarioDomos() {
 const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 const [inicio, setInicio] = useState(calSumar(hoy, -1));
 const [datos, setDatos] = useState(null);
+const [sel, setSel] = useState(null); // { b, dm }
 const DIAS = 21;
 useEffect(() => {
 const cargar = () => fetch(`${API_BASE_URL}/api/areca-panel/reservas?desde=${inicio}&hasta=${calSumar(inicio, DIAS - 1)}`).then((r) => r.json())
@@ -307,7 +351,7 @@ return (
 <div style={{ fontSize: 9.5 }}>{dt.toLocaleDateString("es-PE", { weekday: "short" })}</div><div>{dt.getDate()}</div></th>; })}</tr></thead>
 <tbody>{domos.map((dm) => <tr key={dm}><td style={{ fontSize: 12, fontWeight: 700, padding: "2px 4px" }}>{dm}</td>
 {dias.map((d) => { const b = ocupado(dm, d); const c = b && calCanal(b.canal); const pone = b && (b.llegada === d || d === inicio);
-return <td key={d} style={{ padding: 1.5 }} title={b ? `${b.huesped || ""} · ${c.n} · ${fc(b.llegada)}–${fc(b.salida)}${(b.saldo || 0) > 0.5 ? " · saldo " + (b.moneda || "USD") + " " + Number(b.saldo).toFixed(2) : ""}` : "Libre"}>
+return <td key={d} onClick={() => b && setSel({ b, dm })} style={{ padding: 1.5, cursor: b ? "pointer" : "default" }} title={b ? `${b.huesped || ""} · ${c.n} · ${fc(b.llegada)}–${fc(b.salida)}${(b.saldo || 0) > 0.5 ? " · saldo " + (b.moneda || "USD") + " " + Number(b.saldo).toFixed(2) : ""}` : "Libre"}>
 {b ? <div style={{ background: c.bg, color: c.fg, height: 24, borderRadius: 5, fontSize: 10, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>{pone ? ini(b.huesped) : ""}</div>
 : <div style={{ height: 24, borderRadius: 5, border: `1px dashed ${T.cardBorder}` }} />}</td>; })}</tr>)}
 <tr><td style={{ fontSize: 10.5, color: T.ivoryMuted, padding: "4px" }}>Libres</td>
@@ -315,8 +359,9 @@ return <td key={d} style={{ padding: 1.5 }} title={b ? `${b.huesped || ""} · ${
 </tbody></table></div>)}
 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
 {CAL_CANALES.map((c) => <span key={c.k} style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 8px", fontSize: 10, fontWeight: 700 }}>{c.n}</span>)}
-<a href="analisis.html?ver=calendario" style={{ marginLeft: "auto", color: T.ivoryMuted, fontSize: 11.5 }}>Pasa el mouse para ver el huésped · Ver más fechas</a>
+<a href="analisis.html?ver=calendario" style={{ marginLeft: "auto", color: T.ivoryMuted, fontSize: 11.5 }}>Haz clic en un huésped para abrir check-in, consumos o check-out · Ver más fechas</a>
 </div>
+{sel && <AccionesHuesped b={sel.b} dm={sel.dm} hoy={hoy} fc={fc} onCerrar={() => setSel(null)} />}
 </div>
 );
 }
