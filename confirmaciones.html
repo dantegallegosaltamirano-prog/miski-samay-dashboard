@@ -130,10 +130,12 @@ function dinero(mon, v) { return `${mon === "PEN" ? "S/" : (mon || "USD")} ${Num
 function primerNombre(n) { return String(n || "").trim().split(/\s+/)[0] || ""; }
 // N.º de reserva DEL CANAL (Booking, Expedia, Airbnb...); para web directa
 // y Google es el de Areca. El código Areca se muestra aparte (para mapear).
-function refArecaDe(r) { return r.areca_referencia ? String(r.areca_referencia) : ""; }
+// Código Areca = id interno de la reserva en Areca (se muestran los 8 primeros caracteres)
+function refArecaDe(r) { return r.areca_id ? String(r.areca_id).slice(0, 8).toUpperCase() : ""; }
 function refDe(r, canal) {
 const k = canal || canalKey(r.areca_canal || r.canal_origen);
-if (r.areca_ref_canal && !["directo", "google"].includes(k)) return String(r.areca_ref_canal);
+// En reservas de OTA, Areca trae el n.º del canal en "reference" (ej. Booking 6885977884)
+if (!["directo", "google"].includes(k) && (r.areca_ref_canal || r.areca_referencia)) return String(r.areca_ref_canal || r.areca_referencia);
 if (r.areca_referencia && ["directo", "google"].includes(k)) return String(r.areca_referencia);
 if (r.aloha_codigo) return String(r.aloha_codigo);
 const b = String(r.booking_id_externo || "").replace(/^(areca|aloha):/i, "");
