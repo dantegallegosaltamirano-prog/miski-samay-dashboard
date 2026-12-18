@@ -22,6 +22,8 @@ body { margin: 0; font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
 // Volver a la ficha del calendario (18 dic, Dante): si se entró desde la ficha, se regresa a ella.
 const PARAMS_VOLVER = new URLSearchParams(window.location.search);
 const VOLVER_HREF = PARAMS_VOLVER.get("ficha") ? `index.html?ficha=${encodeURIComponent(PARAMS_VOLVER.get("ficha"))}&dm=${encodeURIComponent(PARAMS_VOLVER.get("dm") || "")}` : "index.html";
+const EMBEBIDO = PARAMS_VOLVER.get("embed") === "1";
+const volverClick = (e) => { if (EMBEBIDO && window.parent !== window) { e.preventDefault(); window.parent.postMessage({ tipo: "miski-volver-ficha" }, "*"); } };
 const VOLVER_TXT = PARAMS_VOLVER.get("ficha") ? "← Volver a la ficha del huésped" : "← Volver al panel";
 const { useState, useMemo } = React;
 
@@ -493,7 +495,7 @@ adelantoMontoOriginal: canal === "Directo" && formaPago !== "hotel" ? (Number(ad
 setEnviando(false);
 if (data.error) { alert("Error al completar el check-in: " + data.error); return; }
 if (data.codigoHuesped) setCodigoHuesped(data.codigoHuesped);
-setCompletado(true);
+setCompletado(true); if (window.parent !== window) window.parent.postMessage({ tipo: "miski-checkin-ok" }, "*");
 })
 .catch(err => {
 setEnviando(false);
@@ -545,7 +547,7 @@ return (
 )}
 <div style={{ fontSize: 11, color: T.ivoryMuted }}>El saldo se calcula en el check-out, en la moneda en que se cobre.</div>
 </div>
-<a href={VOLVER_HREF} style={{ display: "block", marginTop: 24, color: T.gold, fontSize: 13, textDecoration: "none" }}>{VOLVER_TXT}</a>
+<a href={VOLVER_HREF} onClick={volverClick} style={{ display: "block", marginTop: 24, color: T.gold, fontSize: 13, textDecoration: "none" }}>{VOLVER_TXT}</a>
 </div>
 </div>
 );
@@ -561,7 +563,7 @@ return (
 <div style={{ minHeight: "100vh", background: T.bg, color: T.ivory, padding: "24px 20px" }}>
 <div style={{ maxWidth: 720, margin: "0 auto" }}>
 
-<a href={VOLVER_HREF} style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>{VOLVER_TXT}</a>
+{!EMBEBIDO && <a href={VOLVER_HREF} style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>{VOLVER_TXT}</a>}
 
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "12px 0 20px" }}>
 <div>
