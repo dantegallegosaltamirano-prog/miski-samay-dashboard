@@ -92,6 +92,8 @@ const METODOS_MIXTO = [
 ];
 
 const idBloqueado = new URLSearchParams(window.location.search).get("id");
+// Dentro de la ficha del Dashboard (18 dic): ?embed=1 quita el encabezado
+const EMBEBIDO = new URLSearchParams(window.location.search).get("embed") === "1";
 
 // Enlace directo desde historial.html (lista "Cuenta cerrada, sin
 // comprobante todavía") — permite abrir "Corregir un pago anterior" con
@@ -2299,7 +2301,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
             ))}
           </div>
         )}
-        <a href="index.html" style={{ display: "block", textAlign: "center", background: T.gold, color: "#1C1A20", padding: "12px 28px", borderRadius: 8, textDecoration: "none", fontWeight: 700, fontSize: 14 }}>Volver al panel</a>
+        <a href="index.html" target="_top" style={{ display: "block", textAlign: "center", background: T.gold, color: "#1C1A20", padding: "12px 28px", borderRadius: 8, textDecoration: "none", fontWeight: 700, fontSize: 14 }}>Volver al panel</a>
       </div>
     );
   }
@@ -3016,18 +3018,18 @@ function CheckoutPantalla() {
               </div>
             ))}
           </div>
-          <a href="index.html" style={{ display: "inline-block", background: T.gold, color: "#1C1A20", padding: "12px 28px", borderRadius: 8, textDecoration: "none", fontWeight: 700, fontSize: 14 }}>Volver al panel</a>
+          <a href="index.html" target="_top" style={{ display: "inline-block", background: T.gold, color: "#1C1A20", padding: "12px 28px", borderRadius: 8, textDecoration: "none", fontWeight: 700, fontSize: 14 }}>Volver al panel</a>
         </div>
       </div>
     );
   }
 
   return (
-    <div style={{ minHeight: "100vh", background: T.bg, color: T.ivory, padding: "24px 20px 60px" }}>
-      <div style={{ maxWidth: 560, margin: "0 auto" }}>
+    <div style={{ minHeight: "100vh", background: T.bg, color: T.ivory, padding: EMBEBIDO ? "4px 6px 30px" : "24px 20px 60px" }}>
+      <div style={{ maxWidth: EMBEBIDO ? 720 : 560, margin: "0 auto" }}>
 
-        <a href="index.html" style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>← Volver al panel</a>
-        <div style={{ fontSize: 18, fontWeight: 600, margin: "10px 0 20px" }}>Check-out / Cierre de cuenta</div>
+        {!EMBEBIDO && <a href="index.html" style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>← Volver al panel</a>}
+        {!EMBEBIDO && <div style={{ fontSize: 18, fontWeight: 600, margin: "10px 0 20px" }}>Check-out / Cierre de cuenta</div>}
 
         <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
           <button onClick={() => setModo("checkout")} style={tabEstilo(modo === "checkout")}>Cerrar cuenta</button>

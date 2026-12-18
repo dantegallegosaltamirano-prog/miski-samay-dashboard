@@ -556,6 +556,27 @@ style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 8, paddi
 );
 }
 
+// Check-out completo dentro de la ficha (18 dic, Dante): la misma pantalla de
+// check-out de siempre (cobro por moneda, tipos de cambio, propina, adelanto y
+// comprobante SUNAT), embebida y con su altura ajustada sola.
+function CheckoutEmbebido({ id }) {
+const ref = React.useRef(null);
+const [alto, setAlto] = useState(900);
+useEffect(() => {
+const t = setInterval(() => { try { const d = ref.current && ref.current.contentDocument; if (d && d.body) { const h = Math.max(d.body.scrollHeight, d.documentElement.scrollHeight); if (h > 100) setAlto(h + 20); } } catch (_) {} }, 700);
+return () => clearInterval(t);
+}, []);
+return (
+<div style={{ border: `1px solid ${T.gold}`, borderRadius: 10, background: T.bg, marginTop: 12, overflow: "hidden" }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", borderBottom: `1px solid ${T.cardBorder}` }}>
+<div style={{ fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, textTransform: "uppercase" }}>🧾 Check-out, cobro y comprobante</div>
+<a href={`checkout.html?id=${id}`} target="_blank" style={{ fontSize: 12, color: T.gold }}>Abrir en pantalla completa ↗</a>
+</div>
+<iframe ref={ref} title="Check-out" src={`checkout.html?id=${id}&embed=1`} style={{ width: "100%", height: alto, border: "none", display: "block", background: T.bg }} />
+</div>
+);
+}
+
 // Resumen para el check-out (18 dic): hospedaje + consumos en US$ y S/, con tipo de cambio editable
 function ResumenCheckout({ b, dm, id, estado, hrefCheckout, varios }) {
 const [consumosPen, setConsumosPen] = useState(null);
@@ -608,7 +629,7 @@ const [domoSel, setDomoSel] = useState(dm);
 const [panel, setPanel] = useState("");
 // Verde con ✓ cuando ya se hizo (18 dic, Dante)
 const hecho = (k) => (k === "in" && (estado === "check_in" || estado === "check_out")) || (k === "out" && estado === "check_out");
-const abrirPanel = (k) => { setPanel((p) => (p === k ? "" : k)); setTimeout(() => { const el = document.getElementById("panel-" + k); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); };
+const abrirPanel = (k) => { if (panel === "out" && onCambio) onCambio(); setPanel((p) => (p === k ? "" : k)); setTimeout(() => { const el = document.getElementById("panel-" + k); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); };
 const info = porDomo[domoSel] || {};
 const id = info.reserva_id;
 const estado = info.estado;
@@ -724,7 +745,9 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 </div>}
 
 {panel === "cons" && <div id="panel-cons"><ConsumosFicha id={id} dm={domoSel} estado={estado} /></div>}
-{panel === "out" && <div id="panel-out"><ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={id && estado === "check_in" ? `checkout.html?id=${id}` : null} /></div>}
+{panel === "out" && <div id="panel-out">{id && estado === "check_in"
+? <CheckoutEmbebido id={id} />
+: <ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={null} />}</div>}
 
 {/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
 {!panel && <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />}
