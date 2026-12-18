@@ -464,6 +464,118 @@ return <div key={x.id || "n" + i} style={{ display: "grid", gridTemplateColumns:
 );
 }
 
+// Consumos desde la ficha (18 dic): agregar y ver lo cargado sin salir del calendario
+let PRODUCTOS_CACHE = null;
+function ConsumosFicha({ id, dm, estado, onTotal }) {
+const [lista, setLista] = useState(null);
+const [productos, setProductos] = useState(PRODUCTOS_CACHE || []);
+const [cat, setCat] = useState("");
+const [carrito, setCarrito] = useState({});
+const [libre, setLibre] = useState({ descripcion: "", monto: "" });
+const [msg, setMsg] = useState(null);
+const [ocupado, setOcupado] = useState(false);
+const cargar = () => { if (!id) return; fetch(`${API_BASE_URL}/api/reservas/${id}/consumos`).then((r) => r.json()).then((d) => setLista(Array.isArray(d) ? d : [])).catch(() => setLista([])); };
+useEffect(() => { setLista(null); setCarrito({}); setMsg(null); cargar(); }, [id]);
+useEffect(() => { if (PRODUCTOS_CACHE) return; fetch(`${API_BASE_URL}/api/productos`).then((r) => r.json()).then((d) => { PRODUCTOS_CACHE = Array.isArray(d) ? d : []; setProductos(PRODUCTOS_CACHE); }).catch(() => {}); }, []);
+const cats = [...new Set(productos.map((p) => p.categoria))];
+const catSel = cat || cats[0] || "";
+const lineas = Object.values(carrito).filter((l) => l.cantidad > 0);
+const totalCarrito = lineas.reduce((a, l) => a + l.cantidad * Number(l.p.precio), 0);
+const total = (lista || []).reduce((a, c) => a + Number(c.subtotal || 0), 0);
+useEffect(() => { onTotal && onTotal(lista === null ? null : total); }, [lista]);
+const mover = (p, d) => setCarrito((c) => ({ ...c, [p.id]: { p, cantidad: Math.max(0, ((c[p.id] && c[p.id].cantidad) || 0) + d) } }));
+async function guardar() {
+const items = lineas.map((l) => ({ categoria: l.p.categoria, descripcion: `${l.cantidad} x ${l.p.nombre}`, monto: l.cantidad * Number(l.p.precio) }));
+if (libre.descripcion.trim() && Number(libre.monto) > 0) items.push({ categoria: "Otros", descripcion: libre.descripcion.trim(), monto: Number(libre.monto) });
+if (!items.length) return;
+setOcupado(true); setMsg(null);
+try {
+for (const it of items) {
+const r = await fetch(`${API_BASE_URL}/api/reservas/${id}/consumos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(it) });
+const d = await r.json(); if (d.error) throw new Error(d.error);
+}
+setCarrito({}); setLibre({ descripcion: "", monto: "" }); setMsg({ ok: true, t: `✓ ${items.length} consumo(s) cargados al ${dm}` }); cargar();
+} catch (e) { setMsg({ ok: false, t: e.message || "No se pudo guardar" }); }
+setOcupado(false);
+}
+async function quitar(c) {
+if (!confirm(`¿Quitar "${c.descripcion}"?`)) return;
+await fetch(`${API_BASE_URL}/api/reservas/${id}/consumos/${c.id}`, { method: "DELETE" }).catch(() => {});
+cargar();
+}
+const inp = { background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "7px 9px", fontSize: 13 };
+const chip = (on) => ({ background: on ? T.gold : "transparent", color: on ? T.bg : T.ivory, border: `1px solid ${on ? T.gold : T.cardBorder}`, borderRadius: 14, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" });
+if (!id) return null;
+return (
+<div id="consumos-ficha" style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, background: T.bg, marginTop: 12 }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+<div style={{ fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, textTransform: "uppercase" }}>🍽️ Consumos del {dm} (pasan solos al check-out)</div>
+<div style={{ fontSize: 13 }}>Total cargado: <b style={{ color: T.gold }}>S/ {total.toFixed(2)}</b></div>
+</div>
+{estado !== "check_in" && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>{estado === "check_out" ? "Esta estadía ya tiene check-out." : "Aún no hizo check-in: puedes cargar consumos igual, quedan en su cuenta."}</div>}
+{lista === null ? <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 8 }}>Cargando…</div>
+: lista.length ? <div style={{ marginTop: 8 }}>{lista.map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, padding: "4px 0", borderBottom: `1px dashed ${T.cardBorder}` }}>
+<span>{c.descripcion} <span style={{ color: T.ivoryMuted, fontSize: 11 }}>· {c.categoria} · {new Date(c.creado_en).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></span>
+<span style={{ whiteSpace: "nowrap" }}>S/ {Number(c.subtotal || 0).toFixed(2)} {estado !== "check_out" && <button title="Quitar" onClick={() => quitar(c)} style={{ background: "transparent", border: "none", color: "#D98A7D", cursor: "pointer" }}>✕</button>}</span></div>)}</div>
+: <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 8 }}>Sin consumos todavía.</div>}
+{estado !== "check_out" && <div style={{ marginTop: 10 }}>
+<div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>{cats.map((c) => <button key={c} onClick={() => setCat(c)} style={chip(c === catSel)}>{c}</button>)}</div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 6, maxHeight: 220, overflow: "auto" }}>
+{productos.filter((p) => p.categoria === catSel).map((p) => { const n = (carrito[p.id] && carrito[p.id].cantidad) || 0;
+return <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, border: `1px solid ${n ? T.gold : T.cardBorder}`, borderRadius: 8, padding: "5px 8px", fontSize: 12 }}>
+<span style={{ minWidth: 0 }}>{p.nombre}<br /><span style={{ color: T.ivoryMuted }}>S/ {Number(p.precio).toFixed(2)}</span></span>
+<span style={{ display: "flex", alignItems: "center", gap: 4 }}><button onClick={() => mover(p, -1)} style={chip(false)}>−</button><b style={{ minWidth: 14, textAlign: "center" }}>{n}</b><button onClick={() => mover(p, 1)} style={chip(n > 0)}>+</button></span></div>; })}
+</div>
+<div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+<input style={{ ...inp, flex: "2 1 180px" }} placeholder="Otro (ej. lavandería, tour, taxi)" value={libre.descripcion} onChange={(e) => setLibre({ ...libre, descripcion: e.target.value })} />
+<input style={{ ...inp, flex: "1 1 90px" }} type="number" min="0" step="0.5" placeholder="S/" value={libre.monto} onChange={(e) => setLibre({ ...libre, monto: e.target.value })} />
+<button disabled={ocupado || (!lineas.length && !(libre.descripcion.trim() && Number(libre.monto) > 0))} onClick={guardar} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "8px 14px", fontWeight: 800, fontSize: 13, cursor: ocupado ? "wait" : "pointer", opacity: ocupado ? 0.7 : 1 }}>
+Cargar{totalCarrito + (Number(libre.monto) || 0) > 0 ? ` S/ ${(totalCarrito + (libre.descripcion.trim() ? Number(libre.monto) || 0 : 0)).toFixed(2)}` : ""}</button>
+</div>
+</div>}
+{msg && <div style={{ fontSize: 12.5, marginTop: 8, color: msg.ok ? T.green : "#D98A7D" }}>{msg.t}</div>}
+</div>
+);
+}
+
+// Resumen para el check-out (18 dic): hospedaje + consumos en US$ y S/, con tipo de cambio editable
+function ResumenCheckout({ b, dm, consumosPen, hrefCheckout, varios }) {
+const [tc, setTc] = useState("");
+const t = Number(tc) > 0 ? Number(tc) : 0;
+useEffect(() => { fetch(`${API_BASE_URL}/api/tipo-cambio`).then((r) => r.json()).then((d) => setTc((v) => v || String(d.tipoCambio || "3.75"))).catch(() => setTc((v) => v || "3.75")); }, []);
+const mon = b.moneda || "USD";
+const enUsd = (v) => (mon === "PEN" ? (t ? v / t : null) : v);
+const enPen = (v) => (mon === "PEN" ? v : (t ? v * t : null));
+const hosp = Number(b.total || 0), pag = Number(b.pagado || 0), sal = b.saldo != null ? Number(b.saldo) : hosp - pag;
+const cons = Number(consumosPen || 0);
+const filas = [
+["🏕️ Hospedaje (reserva completa)", enUsd(hosp), enPen(hosp)],
+["Ya pagado", enUsd(pag) != null ? -enUsd(pag) : null, enPen(pag) != null ? -enPen(pag) : null],
+["Saldo de hospedaje", enUsd(sal), enPen(sal)],
+[`🍽️ Consumos${varios ? " del " + dm : ""}`, t ? cons / t : null, cons],
+];
+const totU = enUsd(sal) != null && t ? enUsd(sal) + cons / t : null, totP = enPen(sal) != null ? enPen(sal) + cons : null;
+const f2 = (v) => (v == null ? "—" : (v < 0 ? "−" : "") + Math.abs(v).toFixed(2));
+const ota = /booking|expedia|airbnb|hyper|lima/i.test(b.canal || "");
+const td = { padding: "6px 8px", textAlign: "right", whiteSpace: "nowrap" };
+return (
+<div style={{ border: `1px solid ${T.gold}`, borderRadius: 10, padding: 12, background: T.bg, marginTop: 12 }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+<div style={{ fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, textTransform: "uppercase" }}>🧾 Resumen para check-out y comprobante</div>
+<label style={{ fontSize: 12, color: T.ivoryMuted, display: "flex", alignItems: "center", gap: 6 }}>Tipo de cambio S/ por US$
+<input type="number" step="0.001" min="0" value={tc} onChange={(e) => setTc(e.target.value)} style={{ width: 80, background: T.card, border: `1px solid ${t ? T.cardBorder : "#D98A7D"}`, color: T.ivory, borderRadius: 6, padding: "5px 7px", fontSize: 13 }} /></label>
+</div>
+<table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
+<thead><tr><th style={{ textAlign: "left", fontSize: 11, color: T.ivoryMuted, padding: "4px 8px" }}>Concepto</th><th style={{ ...td, fontSize: 11, color: T.ivoryMuted }}>US$</th><th style={{ ...td, fontSize: 11, color: T.ivoryMuted }}>S/</th></tr></thead>
+<tbody>{filas.map(([n, u, p2], i) => <tr key={i} style={{ borderTop: `1px solid ${T.cardBorder}`, color: i === 1 ? T.ivoryMuted : T.ivory }}><td style={{ padding: "6px 8px" }}>{n}</td><td style={td}>{f2(u)}</td><td style={td}>{f2(p2)}</td></tr>)}
+<tr style={{ borderTop: `2px solid ${T.gold}`, fontWeight: 800 }}><td style={{ padding: "8px" }}>Total por cobrar</td><td style={{ ...td, color: T.gold }}>{f2(totU)}</td><td style={{ ...td, color: T.gold }}>{f2(totP)}</td></tr></tbody>
+</table>
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>{ota ? `Reserva de ${b.canal}: si el canal cobró el hospedaje, en el check-out solo se cobran los consumos. ` : ""}El tipo de cambio que pongas aquí pasa al check-out, donde eliges si paga en soles, en dólares o en ambas monedas (pago mixto) y emites la boleta o factura ante SUNAT.</div>
+{hrefCheckout && <a href={hrefCheckout + (t ? `&tc=${t}` : "")} style={{ display: "inline-block", marginTop: 8, background: T.gold, color: T.bg, borderRadius: 8, padding: "8px 14px", fontWeight: 800, fontSize: 13, textDecoration: "none" }}>← Ir al check-out y comprobante</a>}
+</div>
+);
+}
+
 // Ficha del huésped al hacer clic en el calendario (estilo ficha de Areca + acciones de la app), 18 dic
 function AccionesHuesped({ b, dm, hoy, fc, onCerrar, libres, onCambio }) {
 const c = calCanal(b.canal);
@@ -471,6 +583,7 @@ const canalTxt = c.n + (c.k === "directo" && b.referido ? ` · ${b.referido}` : 
 const porDomo = b.por_domo || {};
 const domos = (b.domos && b.domos.length ? b.domos : [dm]);
 const [domoSel, setDomoSel] = useState(dm);
+const [consumosPen, setConsumosPen] = useState(null);
 const info = porDomo[domoSel] || {};
 const id = info.reserva_id;
 const estado = info.estado;
@@ -517,7 +630,7 @@ return (
 {/* Acciones */}
 {id ? (
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14 }}>
-{acciones.map((x) => <a key={x.k} href={x.href} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
+{acciones.map((x) => <a key={x.k} href={x.href} onClick={(e) => { if (x.k === "cons") { const el = document.getElementById("consumos-ficha"); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: "smooth", block: "start" }); } } }} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
 background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomendado ? T.bg : T.ivory, border: `1px solid ${x.k === recomendado ? T.gold : T.cardBorder}` }}>{x.txt}</a>)}
 </div>
 ) : <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 12 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min).</div>}
@@ -582,6 +695,9 @@ background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomen
 {b.notas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", marginBottom: b.notas_internas ? 8 : 0 }}><b>Del huésped:</b> {b.notas}</div>}
 {b.notas_internas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", color: T.ivoryMuted }}>{b.notas_internas}</div>}
 </div>}
+
+<ConsumosFicha id={id} dm={domoSel} estado={estado} onTotal={setConsumosPen} />
+<ResumenCheckout b={b} dm={domoSel} consumosPen={consumosPen} varios={domos.length > 1} hrefCheckout={id && estado === "check_in" ? `checkout.html?id=${id}` : null} />
 
 {/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
 <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />

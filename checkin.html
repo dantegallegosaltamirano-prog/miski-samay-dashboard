@@ -77,6 +77,19 @@ if (directo) return directo;
 const en = PAISES_EN[n];
 return en && PAISES.includes(en) ? en : null;
 }
+// Ficha del Dashboard / Areca (18 dic): tipos de documento y país en código ISO
+const TIPO_DOC_ARECA = { ID_CARD: "DNI", PASSPORT: "Pasaporte", OTHER: "CE" };
+function paisDeIso(c) {
+if (!c) return null;
+if (String(c).length !== 2) return paisEnLista(c);
+const esp = { US: "Estados Unidos", GB: "Reino Unido", NL: "Países Bajos", KR: "Corea del Sur", CZ: "República Checa", DO: "República Dominicana", AE: "Emiratos Árabes Unidos" }[String(c).toUpperCase()];
+if (esp) return esp;
+try { return paisEnLista(new Intl.DisplayNames(["es"], { type: "region" }).of(String(c).toUpperCase())); } catch (_) { return null; }
+}
+function acompanantesDeAreca(lista) {
+return (lista || []).slice(1).map((g) => ({ nombreCompleto: [g.firstName, g.lastName].filter(Boolean).join(" ").trim(), tipoDocumento: TIPO_DOC_ARECA[g.documentType] || null, numeroDocumento: g.documentNumber || null, pais: paisDeIso(g.nationality || g.country), nacimiento: g.dateOfBirth || null }))
+.filter((a) => a.nombreCompleto && !/ \d+$/.test(a.nombreCompleto)); // "Jack Cunningham 2" = espacio vacío de Areca
+}
 function CheckIn() {
 const params = new URLSearchParams(window.location.search);
 const reservaId = params.get("id");
@@ -116,6 +129,8 @@ arecaTotal: data.areca_total, arecaPagado: data.areca_pagado, arecaSaldo: data.a
 arecaMoneda: data.areca_moneda || null, arecaAdultos: data.areca_adultos || null, arecaNinos: data.areca_ninos || null,
 etiquetaFechas: `${fechas.length} noche(s)`,
 referidoPor: data.referido_por || null, // elegido en la ficha del Dashboard (18 dic)
+// Huéspedes de Areca (18 dic): lo que se llenó en la ficha del calendario
+arecaHuespedes: Array.isArray(data.areca_huespedes) ? data.areca_huespedes : [],
 });
 setCargando(false);
 })
@@ -195,6 +210,17 @@ if (reserva.celular) setCelular((v) => v || reserva.celular);
 if (reserva.domo) setDomoSel((v) => v || reserva.domo);
 if (reserva.huespedNombre && reserva.huespedNombre !== "Por confirmar en check-in") {
 setNombre(reserva.huespedNombre);
+}
+// Datos llenados en la ficha (se guardan en Areca): titular con documento y país
+const g = (reserva.arecaHuespedes || [])[0];
+if (g) {
+const nom = [g.firstName, g.lastName].filter(Boolean).join(" ").trim();
+if (nom) setNombre(nom);
+const td = TIPO_DOC_ARECA[g.documentType]; if (td) setTipoDocumento(td);
+if (g.documentNumber) setNumeroDocumento(g.documentNumber);
+const p = paisDeIso(g.nationality || g.country); if (p) setPais(p);
+if (g.email) setCorreo(g.email);
+if (g.phone) setCelular(g.phone);
 }
 }
 }, [reserva]);
@@ -402,6 +428,7 @@ celular: celular,
 correo: correo,
 canalOrigen: canal,
 referidoPor: referidoPorEnviar,
+acompanantes: acompanantesDeAreca(reserva.arecaHuespedes),
 montoImpuesto: totales.impuesto,
 montoServicio: totales.servicio,
 montoComision: totales.comision,
@@ -548,6 +575,13 @@ return (
 </div>
 {reserva.arecaNotas && <div style={{ marginTop: 8, background: "rgba(201,162,75,0.10)", border: "1px solid rgba(201,162,75,0.35)", borderRadius: 6, padding: "8px 10px" }}>
 <div style={{ fontWeight: 600, marginBottom: 3 }}>📝 Notas del huésped</div><div style={{ whiteSpace: "pre-wrap" }}>{reserva.arecaNotas}</div></div>}
+{(reserva.arecaHuespedes || []).length > 0 && (() => { const ac = acompanantesDeAreca(reserva.arecaHuespedes); const t = reserva.arecaHuespedes[0];
+return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border: "1px solid rgba(107,143,113,0.4)", borderRadius: 6, padding: "8px 10px" }}>
+<div style={{ fontWeight: 600, color: T.green, marginBottom: 3 }}>✓ Datos llenados en la ficha (ya están cargados abajo)</div>
+<div>Titular: <b>{[t.firstName, t.lastName].filter(Boolean).join(" ")}</b>{t.documentNumber ? ` · ${TIPO_DOC_ARECA[t.documentType] || "Doc."} ${t.documentNumber}` : " · falta documento"}{paisDeIso(t.nationality || t.country) ? ` · ${paisDeIso(t.nationality || t.country)}` : ""}</div>
+{ac.length > 0 && <div style={{ marginTop: 3 }}>👥 Acompañantes (se guardan al completar el check-in):{ac.map((a, i) => <div key={i} style={{ paddingLeft: 18 }}>{a.nombreCompleto}{a.numeroDocumento ? ` · ${a.tipoDocumento || ""} ${a.numeroDocumento}` : " · falta documento"}{a.pais ? ` · ${a.pais}` : ""}</div>)}</div>}
+<div style={{ color: T.ivoryMuted, marginTop: 4 }}>Revisa las tarifas de abajo y aprueba el check-in. Para corregir datos, usa la ficha del calendario.</div>
+</div>; })()}
 </div>
 );
 })()}

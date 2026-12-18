@@ -2015,7 +2015,9 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
         if (data.error) { setErrorFolio(data.error); setCargandoFolio(false); return; }
         setFolioCombo(data);
         setTitularReservaId(prev => (prev && ids.includes(prev)) ? prev : (data.domos[0]?.reservaId || null));
-        const tc = Number(data.tipoCambio) || 0;
+        // 18 dic: si viene de la ficha del Dashboard con un tipo de cambio (?tc=), se usa ese
+        const tcFicha = Number(new URLSearchParams(window.location.search).get("tc")) || 0;
+        const tc = tcFicha > 0 ? tcFicha : (Number(data.tipoCambio) || 0);
         setTipoCambioHospedaje(tc);
         setTipoCambioConsumo(tc);
         setTipoCambioAdelanto(tc);
@@ -2705,7 +2707,9 @@ function CheckoutPantalla() {
         setAdelantoMoneda(enSoles ? "PEN" : "USD");
         setAdelantoMonto(enSoles ? Number(data.adelantoMontoOriginal) : adelanto);
         setAplicarAdelantoA(adelanto > 0 ? "hospedaje" : "ninguno");
-        const tc = Number(data.tipoCambio) || 0;
+        // 18 dic: si viene de la ficha del Dashboard con un tipo de cambio (?tc=), se usa ese
+        const tcFicha = Number(new URLSearchParams(window.location.search).get("tc")) || 0;
+        const tc = tcFicha > 0 ? tcFicha : (Number(data.tipoCambio) || 0);
         setTipoCambioHospedaje(tc);
         setTipoCambioAdelanto(tc);
         setTipoCambioConsumo(tc);
