@@ -687,7 +687,7 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 </div>}
 
 {/* Detalles + Pagos/Nota */}
-<div style={{ display: "grid", gridTemplateColumns: panel ? "minmax(0, 1fr)" : "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
+<div style={{ display: panel ? "none" : "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
 <div style={caja}>
 <div style={titulo}>Detalles de la estancia</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px 10px" }}>
