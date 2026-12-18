@@ -843,6 +843,7 @@ const [confAbierta, setConfAbierta] = useState(false);
 useEffect(() => { const f = (e) => { if (!e.data) return; if (e.data.tipo === "miski-conf-cerrar") setConfAbierta(false); if (e.data.tipo === "miski-conf-enviada") onCambio && onCambio(); }; window.addEventListener("message", f); return () => window.removeEventListener("message", f); }, []);
 useEffect(() => { setOutListo(false); }, [domoSel]);
 const hecho = (k) => (k === "in" && (estado === "check_in" || estado === "check_out" || outListo)) || (k === "out" && (estado === "check_out" || outListo));
+useEffect(() => { const f = (e) => { if (e.data && e.data.tipo === "miski-volver-ficha") { if (onCambio) onCambio(); setPanel(""); } }; window.addEventListener("message", f); return () => window.removeEventListener("message", f); }, []);
 const abrirPanel = (k) => { if (panel === "out" && onCambio) onCambio(); setPanel((p) => (p === k ? "" : k)); setTimeout(() => { const el = document.getElementById("panel-" + k); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); };
 const info = porDomo[domoSel] || {};
 const id = info.reserva_id;
@@ -863,7 +864,7 @@ const caja = { border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 1
 const titulo = { fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, marginBottom: 8, textTransform: "uppercase" };
 const etq = { fontSize: 11, color: T.ivoryMuted }; const val = { fontSize: 13.5, fontWeight: 600, marginTop: 2 };
 const acciones = [
-{ k: "in", txt: "→ Check-in", href: `checkin.html?id=${id}` },
+{ k: "in", txt: "→ Check-in", href: `checkin.html?id=${id}&ficha=${encodeURIComponent(b.areca_id || "")}&dm=${encodeURIComponent(dm || "")}` },
 { k: "cons", txt: "🍽️ Consumos", href: `consumo.html?id=${id}` },
 { k: "out", txt: "← Check-out", href: `checkout.html?id=${id}` },
 ];
@@ -900,6 +901,7 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 {domos.map((d) => <button key={d} onClick={() => setDomoSel(d)} style={{ background: d === domoSel ? T.gold : "transparent", color: d === domoSel ? T.bg : T.ivory, border: `1px solid ${d === domoSel ? T.gold : T.cardBorder}`, borderRadius: 12, padding: "3px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{d}</button>)}
 </div>}
 
+{panel && <button onClick={() => { if (panel === "out" && onCambio) onCambio(); setPanel(""); }} style={{ marginTop: 10, background: "transparent", color: T.gold, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "7px 14px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>← Volver a la ficha</button>}
 {/* Detalles + Pagos/Nota */}
 <div style={{ display: panel ? "none" : "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
 <div style={caja}>
@@ -994,6 +996,15 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" })
 const [inicio, setInicio] = useState(calSumar(hoy, -1));
 const [datos, setDatos] = useState(null);
 const [sel, setSel] = useState(null); // { b, dm }
+const fichaUrl = React.useRef(new URLSearchParams(window.location.search).get("ficha"));
+useEffect(() => {
+if (!fichaUrl.current || !datos || !Array.isArray(datos.reservas)) return;
+const b = datos.reservas.find((o) => String(o.areca_id) === fichaUrl.current);
+const dm = new URLSearchParams(window.location.search).get("dm") || (b && (b.domos || [])[0]) || "";
+fichaUrl.current = null;
+try { window.history.replaceState(null, "", window.location.pathname); } catch (_) {}
+if (b) setSel({ b, dm });
+}, [datos]);
 const [nueva, setNueva] = useState(null); // { domo, llegada } — nueva reserva (18 dic)
 const [vuelta, setVuelta] = useState(0);
 const recargar = () => { setTimeout(() => setVuelta((v) => v + 1), 4000); setTimeout(() => setVuelta((v) => v + 1), 15000); };
