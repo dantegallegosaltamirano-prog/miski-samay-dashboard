@@ -613,15 +613,15 @@ return (
 }
 
 // Calendario para elegir llegada y salida (18 dic): 1.er clic = llegada, 2.º = salida
-function RangoFechas({ desde, hasta, min, onCambio }) {
+function RangoFechas({ desde, hasta, min, onCambio, pasoInicial, onListo }) {
 const [mes, setMes] = useState(() => (desde || min).slice(0, 7));
-const [paso, setPaso] = useState("llegada");
+const [paso, setPaso] = useState(pasoInicial || "llegada");
 const meses = [mes, (() => { const d = new Date(mes + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7); })()];
 const mover = (n) => { const d = new Date(mes + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); setMes(d.toISOString().slice(0, 7)); };
 const clic = (f) => {
 if (f < min) return;
-if (paso === "llegada" || f <= desde) { onCambio(f, calSumar(f, 1)); setPaso("salida"); }
-else { onCambio(desde, f); setPaso("llegada"); }
+if (paso === "llegada" || f <= desde) { onCambio(f, hasta > f ? hasta : calSumar(f, 1)); setPaso("salida"); }
+else { onCambio(desde, f); setPaso("llegada"); onListo && onListo(); }
 };
 const nb = { background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 6, padding: "2px 9px", cursor: "pointer" };
 return (
@@ -654,6 +654,7 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" })
 const llegada0 = (inicial && inicial.llegada) || hoy;
 const [f, setF] = useState({ checkIn: llegada0, checkOut: calSumar(llegada0, 1), adultos: "2", ninos: "", nombre: "", apellido: "", email: "", telefono: "", documentoTipo: "", documento: "", nacionalidad: "", referido: "", referidoOtro: "", estado: "CONFIRMED", notas: "", pagoTipo: "", pagoMonto: "", cuentaId: "", pagoDetalle: "" });
 const [precios, setPrecios] = useState({}); // domo → US$ por noche acordado
+const [calAbierto, setCalAbierto] = useState(""); // "llegada" | "salida" | ""
 const [opc, setOpc] = useState(null);
 const [ocupados, setOcupados] = useState(null);
 const [lineas, setLineas] = useState(inicial && inicial.domo ? { [inicial.domo]: "" } : {}); // domo → tarifaId
@@ -726,8 +727,16 @@ return (
 <button onClick={onCerrar} style={{ marginTop: 10, background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 800, cursor: "pointer" }}>Listo</button>
 </div> : <>
 <div style={caja}><div style={tit}>1. Fechas y personas</div>
-<RangoFechas desde={f.checkIn} hasta={f.checkOut} min={hoy} onCambio={(a, b) => { setF({ ...f, checkIn: a, checkOut: b }); }} />
-<div style={{ fontSize: 13, margin: "8px 0", fontWeight: 600 }}>Llegada: <span style={{ color: T.gold }}>{new Date(f.checkIn + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" })}</span> → Salida: <span style={{ color: T.gold }}>{new Date(f.checkOut + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" })}</span></div>
+{/* Campos de llegada y salida: al hacer clic se despliega el calendario (18 dic) */}
+<div style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8, marginBottom: 8 }}>
+{[["llegada", "Llegada", f.checkIn], ["salida", "Salida", f.checkOut]].map(([k, n, v]) => <label key={k} style={lbl}>{n}
+<button type="button" onClick={() => setCalAbierto(calAbierto === k ? "" : k)} style={{ ...inp, textAlign: "left", cursor: "pointer", border: `1px solid ${calAbierto === k ? T.gold : T.cardBorder}`, display: "flex", justifyContent: "space-between" }}>
+<span>{new Date(v + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span><span>📅</span></button></label>)}
+{calAbierto && <div style={{ position: "absolute", top: "100%", left: 0, zIndex: 6, marginTop: 4, width: "min(560px, 100%)", background: T.card, border: `1px solid ${T.gold}`, borderRadius: 12, padding: 12, boxShadow: "0 12px 30px rgba(0,0,0,0.5)" }}>
+<RangoFechas key={calAbierto} desde={f.checkIn} hasta={f.checkOut} min={hoy} pasoInicial={calAbierto} onCambio={(a, b) => setF({ ...f, checkIn: a, checkOut: b })} onListo={() => setCalAbierto("")} />
+<div style={{ textAlign: "right", marginTop: 6 }}><button type="button" onClick={() => setCalAbierto("")} style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 6, padding: "4px 12px", cursor: "pointer", fontSize: 12 }}>Cerrar</button></div>
+</div>}
+</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8 }}>
 <label style={lbl}>Adultos<input type="number" min="1" max="20" style={inp} value={f.adultos} onChange={set("adultos")} /></label>
 <label style={lbl}>Edades de niños (ej. 2, 7)<input style={inp} value={f.ninos} onChange={set("ninos")} placeholder="sin niños" /></label>
