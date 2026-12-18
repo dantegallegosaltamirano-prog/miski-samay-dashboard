@@ -22,8 +22,8 @@ textarea:focus, input:focus, button:focus-visible { outline: 2px solid #C9A24B; 
 // Lista de reservas próximas. En cada una, "Enviar confirmación" arma el
 // mensaje del canal con el que reservó (Booking, Expedia, Airbnb, agencia,
 // Google o web directa). Los demás canales quedan como opciones pequeñas
-// por si el canal está mal. Se envía por WhatsApp (texto listo) o se copia
-// el correo con el logo para pegarlo en el correo. Nada se envía solo.
+// por si el canal está mal. Dos formas de envío: WhatsApp (texto + enlace
+// al PDF con logo) o correo directo desde el hotel con logo y PDF adjunto.
 // =====================================================================
 const { useState, useEffect, useMemo } = React;
 
@@ -65,7 +65,7 @@ return "directo";
 const TX = {
 es: {
 hola: "Hola", gracias: "Gracias por elegir Miski Samay Domo Boutique. Su reserva está confirmada.",
-lleg: "Llegada", sal: "Salida", noch: "Noches", domo: "Domo", hues: "Huéspedes",
+lleg: "Llegada", sal: "Salida", noch: "Noches", nochesTxt: (n) => `${n} noche${n === 1 ? "" : "s"}`, titulo: "Confirmación de reserva", pdf: "Descargar PDF de la reserva", pdfWa: "Su confirmación con todos los detalles (PDF):", domo: "Domo", hues: "Huéspedes",
 tot: "Total", pag: "Pagado", sald: "Saldo", ci: (h) => `Check-in desde las ${h}.`, co: (h) => `Check-out hasta las ${h}.`,
 ubi: "Yanahuara, Urubamba, km 68 de la carretera Cusco–Urubamba–Ollantaytambo.",
 dud: (wa, mail) => `¿Dudas o su hora de llegada? Escríbanos${wa ? ` por WhatsApp al ${wa}` : " por WhatsApp"} o a ${mail}.`,
@@ -91,7 +91,7 @@ agencia: "El hospedaje lo factura la agencia. En el hotel solo se pagan consumos
 },
 en: {
 hola: "Hello", gracias: "Thank you for choosing Miski Samay Domo Boutique. Your reservation is confirmed.",
-lleg: "Check-in", sal: "Check-out", noch: "Nights", domo: "Dome", hues: "Guests",
+lleg: "Check-in", sal: "Check-out", noch: "Nights", nochesTxt: (n) => `${n} night${n === 1 ? "" : "s"}`, titulo: "Reservation confirmation", pdf: "Download reservation PDF", pdfWa: "Your confirmation with all the details (PDF):", domo: "Dome", hues: "Guests",
 tot: "Total", pag: "Paid", sald: "Balance", ci: (h) => `Check-in from ${h}.`, co: (h) => `Check-out until ${h}.`,
 ubi: "Yanahuara, Urubamba, km 68 of the Cusco–Urubamba–Ollantaytambo road.",
 dud: (wa, mail) => `Questions or arrival time? Message us${wa ? ` on WhatsApp at ${wa}` : " on WhatsApp"} or write to ${mail}.`,
@@ -131,10 +131,15 @@ function primerNombre(n) { return String(n || "").trim().split(/\s+/)[0] || ""; 
 function refDe(r) {
 if (r.areca_referencia) return String(r.areca_referencia);
 if (r.aloha_codigo) return String(r.aloha_codigo);
-const b = String(r.booking_id_externo || "");
-return b.replace(/^(areca|aloha):/i, "");
+const b = String(r.booking_id_externo || "").replace(/^(areca|aloha):/i, "");
+// Los ids internos largos (iCal/UUID) no sirven como número de reserva
+return b.length > 20 || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(b) ? "" : b;
 }
-function telefonoWhatsapp(t) { return String(t || "").replace(/[^\d]/g, ""); }
+function telefonoWhatsapp(t) {
+let n = String(t || "").replace(/[^\d]/g, "");
+if (/^9\d{8}$/.test(n)) n = "51" + n; // celular peruano sin código de país
+return n;
+}
 function escapar(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
 function datosMensaje(r, canal, lang, ref) {
@@ -150,7 +155,21 @@ const domo = r.domo_codigo ? `${lang === "en" ? "Dome" : "Domo"} ${String(r.domo
 const montos = canal !== "agencia" && total != null;
 return { t, mon, total, pagado: pagado ?? 0, saldo: saldo ?? (total != null ? total - (pagado || 0) : null), hues, domo, montos,
 lbl: t.lbl[canal], ref, llegada: fechaTexto(r.fecha_llegada, lang), salida: fechaTexto(r.fecha_salida, lang), n: noches(r.fecha_llegada, r.fecha_salida),
-nombre: primerNombre(r.huesped), pol: t.pol[canal], pago: t.pago[canal], canalNombre: CANALES.find((c) => c.k === canal).n };
+lang, nombre: primerNombre(r.huesped), pol: t.pol[canal], pago: t.pago[canal], canalNombre: CANALES.find((c) => c.k === canal).n };
+}
+
+function datosServidor(m, texto) {
+const t = m.t;
+return {
+lang: m.lang, canalNombre: m.canalNombre, lbl: m.lbl, ref: m.ref,
+saludo: `${t.hola} ${m.nombre}, ${t.gracias.charAt(0).toLowerCase()}${t.gracias.slice(1)}`,
+filas: [[t.lleg, m.llegada], [t.sal, m.salida], [t.noch, String(m.n)], [t.domo, m.domo], [t.hues, m.hues]].filter((f) => f[1]),
+montos: m.montos ? [[t.tot, dinero(m.mon, m.total)], [t.pag, dinero(m.mon, m.pagado)], [t.sald, dinero(m.mon, m.saldo)]] : [],
+pago: m.pago, pol: m.pol,
+horario: t.ci(HOTEL.checkIn) + (HOTEL.checkOut ? " " + t.co(HOTEL.checkOut) : ""),
+ubi: t.ubi, dud: t.dud(HOTEL.whatsapp, HOTEL.correo),
+asunto: t.asunto(m.ref), texto, titulo: t.titulo, pdfLeyenda: t.pdf,
+};
 }
 
 function textoWhatsapp(m) {
@@ -161,7 +180,7 @@ t.gracias,
 "",
 `${m.lbl}: ${m.ref} (${m.canalNombre})`,
 `${t.lleg}: ${m.llegada}`,
-`${t.sal}: ${m.salida} · ${m.n} ${t.noch.toLowerCase()}`,
+`${t.sal}: ${m.salida} · ${t.nochesTxt(m.n)}`,
 [m.domo, m.hues].filter(Boolean).join(" · "),
 m.montos ? `${t.tot}: ${dinero(m.mon, m.total)} · ${t.pag}: ${dinero(m.mon, m.pagado)} · ${t.sald}: ${dinero(m.mon, m.saldo)}` : null,
 "",
@@ -174,27 +193,6 @@ t.dud(HOTEL.whatsapp, HOTEL.correo),
 "Miski Samay Domo Boutique",
 ];
 return lineas.filter((l) => l !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim();
-}
-
-function htmlCorreo(m) {
-const t = m.t;
-const fila = (a, b) => b ? `<tr><td style="padding:4px 16px 4px 0;color:#6d665c">${escapar(a)}</td><td style="padding:4px 0"><b>${escapar(b)}</b></td></tr>` : "";
-const montos = m.montos ? `<table style="border-collapse:collapse;margin:8px 0 14px"><tr>
-<td style="border:1px solid #e4dccd;padding:8px 12px"><div style="color:#6d665c;font-size:12px">${t.tot}</div><b>${escapar(dinero(m.mon, m.total))}</b></td>
-<td style="border:1px solid #e4dccd;padding:8px 12px"><div style="color:#6d665c;font-size:12px">${t.pag}</div><b>${escapar(dinero(m.mon, m.pagado))}</b></td>
-<td style="border:1px solid #e4dccd;padding:8px 12px"><div style="color:#6d665c;font-size:12px">${t.sald}</div><b>${escapar(dinero(m.mon, m.saldo))}</b></td></tr></table>` : "";
-return `<div style="font-family:Arial,sans-serif;max-width:600px;color:#1b1915;border:1px solid #e4dccd;border-radius:10px;overflow:hidden">
-<div style="background:#0e0d0f;text-align:center;padding:22px 12px"><img src="${LOGO_URL}" width="96" height="96" alt="Miski Samay"><div style="color:#e8c878;font-size:22px;margin-top:6px;font-family:Georgia,serif">Miski Samay · Domo Boutique</div></div>
-<div style="padding:20px 24px">
-<div style="display:inline-block;background:#f4efe6;border:1px solid #e4dccd;border-radius:12px;padding:3px 10px;font-size:12px">${escapar(m.canalNombre)}</div>
-<div style="font-size:24px;font-family:Georgia,serif;margin:10px 0 4px">${escapar(m.lbl)} ${escapar(m.ref)}</div>
-<p>${escapar(t.hola)} ${escapar(m.nombre)}, ${escapar(t.gracias)}</p>
-<table style="border-collapse:collapse;margin:10px 0">${fila(t.lleg, m.llegada)}${fila(t.sal, m.salida)}${fila(t.noch, String(m.n))}${fila(t.domo, m.domo)}${fila(t.hues, m.hues)}</table>
-${montos}
-<div style="background:#f8f4ec;border-radius:8px;padding:10px 12px;font-size:14px">${escapar(m.pago)}<br>${escapar(m.pol)}</div>
-<p>${escapar(t.ci(HOTEL.checkIn))}${HOTEL.checkOut ? " " + escapar(t.co(HOTEL.checkOut)) : ""}<br>${escapar(t.ubi)}</p>
-<p>${escapar(t.dud(HOTEL.whatsapp, HOTEL.correo))}</p></div>
-<div style="border-top:1px solid #e4dccd;padding:12px;font-size:12px;color:#6d665c;text-align:center">SETUMIS S.R.L. · RUC 20605979034 · ${HOTEL.web}</div></div>`;
 }
 
 function Chip({ activo, onClick, children, chico }) {
@@ -213,36 +211,52 @@ const [canal, setCanal] = useState(canalReserva);
 const [lang, setLang] = useState("es");
 const [ref, setRef] = useState(refDe(r));
 const [tel, setTel] = useState(r.huesped_celular || "");
+const [para, setPara] = useState(r.huesped_email || "");
 const m = useMemo(() => datosMensaje(r, canal, lang, ref), [r, canal, lang, ref]);
 const [texto, setTexto] = useState("");
 useEffect(() => { setTexto(textoWhatsapp(m)); }, [m]);
-const [aviso, setAviso] = useState("");
+const [aviso, setAviso] = useState(null);
+const [enviando, setEnviando] = useState("");
+const [correoOk, setCorreoOk] = useState(true);
+useEffect(() => {
+fetch(`${API_BASE_URL}/api/confirmaciones/estado-correo`).then((x) => x.json()).then((d) => setCorreoOk(!!d.correoConfigurado)).catch(() => {});
+}, []);
 
-async function registrar(medio) {
-try { await fetch(`${API_BASE_URL}/api/reservas/${r.id}/confirmacion-enviada`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ medio }) }); onEnviada(); } catch (_) {}
-}
-function porWhatsapp() {
+async function porWhatsapp() {
 const n = telefonoWhatsapp(tel);
-window.open(`https://wa.me/${n}?text=${encodeURIComponent(texto)}`, "_blank");
-registrar("whatsapp");
-}
-async function copiarCorreo() {
-const html = htmlCorreo(m);
+if (n.length < 8) { setAviso({ ok: false, txt: "Escribe el WhatsApp del huésped (con código de país si no es de Perú)." }); return; }
+// La ventana se abre al instante (si no, el navegador la bloquea) y luego se completa
+const win = window.open("", "_blank");
+setEnviando("wa");
+let final = texto;
 try {
-if (window.ClipboardItem) {
-await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([texto], { type: "text/plain" }) })]);
-} else { await navigator.clipboard.writeText(texto); }
-setAviso("Correo copiado con el logo. Pégalo en un correo nuevo (Ctrl+V).");
-} catch (_) { setAviso("No se pudo copiar. Selecciona el texto y cópialo a mano."); }
+const resp = await fetch(`${API_BASE_URL}/api/reservas/${r.id}/confirmacion/enlace`, {
+method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ datos: datosServidor(m, texto) }),
+});
+const d = await resp.json();
+if (d.url) final = `${texto}\n\n📄 ${m.t.pdfWa}\n${d.url}`;
+} catch (_) {}
+const url = `https://wa.me/${n}?text=${encodeURIComponent(final)}`;
+if (win) win.location.href = url; else window.location.href = url;
+setEnviando("");
+setAviso({ ok: true, txt: "WhatsApp abierto con el mensaje y el enlace al PDF con el logo. Revisa y pulsa enviar." });
+onEnviada();
 }
-function abrirCorreo() {
-window.location.href = `mailto:${encodeURIComponent(r.huesped_email || "")}?subject=${encodeURIComponent(m.t.asunto(ref))}`;
-registrar("correo");
+
+async function porCorreo() {
+if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(para.trim())) { setAviso({ ok: false, txt: "Escribe el correo del huésped." }); return; }
+setEnviando("correo");
+try {
+const resp = await fetch(`${API_BASE_URL}/api/reservas/${r.id}/confirmacion/correo`, {
+method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ para: para.trim(), datos: datosServidor(m, texto) }),
+});
+const d = await resp.json();
+if (d.ok) { setAviso({ ok: true, txt: `✓ Correo enviado a ${d.para} con el logo y el PDF de la reserva (copia a administración).` }); onEnviada(); }
+else setAviso({ ok: false, txt: d.error || "No se pudo enviar el correo." });
+} catch (_) { setAviso({ ok: false, txt: "No se pudo conectar con el servidor." }); }
+setEnviando("");
 }
-async function copiarTexto() {
-try { await navigator.clipboard.writeText(texto); setAviso("Texto copiado. Pégalo en la mensajería de " + m.canalNombre + "."); registrar("ota"); }
-catch (_) { setAviso("No se pudo copiar."); }
-}
+
 const esOta = ["booking", "expedia", "airbnb"].includes(canal);
 const inputStyle = { background: T.bg, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "8px 10px", fontSize: 13, width: "100%" };
 
@@ -267,28 +281,30 @@ return (
 {CANALES.filter((c) => c.k !== canal).map((c) => <Chip key={c.k} chico onClick={() => setCanal(c.k)}>{c.n}</Chip>)}
 </div>
 
-<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginTop: 14 }}>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginTop: 14 }}>
 <label style={{ fontSize: 11.5, color: T.ivoryMuted }}>N.º de reserva
-<input style={{ ...inputStyle, marginTop: 4 }} value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+<input style={{ ...inputStyle, marginTop: 4 }} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Ej. 5123456789" /></label>
 <label style={{ fontSize: 11.5, color: T.ivoryMuted }}>WhatsApp del huésped
 <input style={{ ...inputStyle, marginTop: 4 }} value={tel} onChange={(e) => setTel(e.target.value)} placeholder="+1 555 123 4567" /></label>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Correo del huésped
+<input style={{ ...inputStyle, marginTop: 4 }} type="email" value={para} onChange={(e) => setPara(e.target.value)} placeholder="correo@ejemplo.com" /></label>
 <div style={{ fontSize: 11.5, color: T.ivoryMuted }}>Idioma
 <div style={{ display: "flex", gap: 6, marginTop: 6 }}><Chip activo={lang === "es"} onClick={() => setLang("es")}>Español</Chip><Chip activo={lang === "en"} onClick={() => setLang("en")}>English</Chip></div></div>
 </div>
 
 <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 14, marginBottom: 4 }}>Mensaje (puedes editarlo antes de enviar)</div>
-<textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={14} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.45, resize: "vertical" }} />
+<textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={13} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.45, resize: "vertical" }} />
 
-{esOta && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>Para {m.canalNombre} conviene enviarlo por su mensajería (oculta el correo y teléfono real del huésped): usa "Copiar texto".</div>}
+{esOta && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>Ojo: en {m.canalNombre} el correo del huésped suele ser uno oculto de la plataforma; igual llega al huésped.</div>}
+{!correoOk && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>El envío por correo aún no está activo: falta poner la clave del correo del hotel en Railway.</div>}
 
-<div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-<button onClick={porWhatsapp} style={{ background: T.wa, color: "#06240f", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Enviar por WhatsApp</button>
-<button onClick={copiarCorreo} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Copiar correo con logo</button>
-<button onClick={abrirCorreo} disabled={!r.huesped_email} title={r.huesped_email || "La reserva no tiene correo"} style={{ background: "transparent", color: r.huesped_email ? T.ivory : T.ivoryMuted, border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: "10px 16px", fontSize: 13.5, cursor: r.huesped_email ? "pointer" : "default" }}>Abrir correo{r.huesped_email ? ` (${r.huesped_email})` : ""}</button>
-<button onClick={copiarTexto} style={{ background: "transparent", color: T.ivory, border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: "10px 16px", fontSize: 13.5, cursor: "pointer" }}>Copiar texto</button>
+<div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+<button onClick={porWhatsapp} disabled={!!enviando} style={{ flex: "1 1 200px", background: T.wa, color: "#06240f", border: "none", borderRadius: 10, padding: "12px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", opacity: enviando ? 0.7 : 1 }}>
+{enviando === "wa" ? "Preparando..." : "Enviar por WhatsApp"}</button>
+<button onClick={porCorreo} disabled={!!enviando} style={{ flex: "1 1 200px", background: T.gold, color: T.bg, border: "none", borderRadius: 10, padding: "12px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", opacity: enviando ? 0.7 : 1 }}>
+{enviando === "correo" ? "Enviando..." : "Enviar por correo (con logo y PDF)"}</button>
 </div>
-{aviso && <div style={{ fontSize: 12, color: T.green, marginTop: 8 }}>{aviso}</div>}
-<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 10 }}>Correo: pulsa "Copiar correo con logo", luego "Abrir correo" y pega con Ctrl+V en el cuerpo.</div>
+{aviso && <div style={{ fontSize: 12.5, color: aviso.ok ? T.green : "#D98A7D", marginTop: 10 }}>{aviso.txt}</div>}
 </div>
 </div>
 );
