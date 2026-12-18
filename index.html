@@ -285,6 +285,7 @@ useEffect(() => {
 if (!abierto || viva) return;
 fetch(`${API_BASE_URL}/api/areca-edicion/${b.areca_id}`).then((r) => r.json()).then((d) => {
 if (d.reserva) { setViva(d.reserva); setF({ checkIn: d.reserva.llegada, checkOut: d.reserva.salida, adultos: d.reserva.adultos, ninos: (d.reserva.ninos || []).join(", "),
+acomp: (d.reserva.acompanantes || []).map((x) => ({ ...x })),
 nombre: d.reserva.huesped.nombre, apellido: d.reserva.huesped.apellido, email: d.reserva.huesped.email, telefono: d.reserva.huesped.telefono, a: "", monto: "", cuentaId: "", descripcion: "", confirmar: "" }); }
 else setMsg({ ok: false, t: d.error || "No se pudo leer la reserva en Areca" });
 }).catch(() => setMsg({ ok: false, t: "No se pudo conectar con el servidor" }));
@@ -314,7 +315,7 @@ setOcupado(false);
 const inp = { background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "7px 9px", fontSize: 13, width: "100%" };
 const lbl = { fontSize: 11, color: T.ivoryMuted, display: "block" };
 const btn = (prim, peligro) => ({ background: prim ? (peligro ? "#A83E32" : T.gold) : "transparent", color: prim ? (peligro ? "#fff" : T.bg) : T.ivory, border: `1px solid ${prim ? (peligro ? "#A83E32" : T.gold) : T.cardBorder}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: ocupado ? "wait" : "pointer", opacity: ocupado ? 0.7 : 1 });
-const PEST = [["fechas", "📅 Fechas y personas"], ["huesped", "👤 Huésped"], ["domo", "🔁 Cambiar domo"], ["pago", "💵 Registrar pago"], ["cancelar", "🗑️ Cancelar reserva"]];
+const PEST = [["fechas", "📅 Fechas y personas"], ["huesped", "👤 Huésped"], ["acomp", "👥 Acompañantes"], ["domo", "🔁 Cambiar domo"], ["pago", "💵 Registrar pago"], ["cancelar", "🗑️ Cancelar reserva"]];
 const montoCot = cot && (cot.totalPrice ?? cot.newTotalPrice ?? cot.total ?? (cot.booking && cot.booking.totalPrice));
 const difCot = cot && (cot.difference ?? cot.priceDifference ?? cot.delta);
 return (
@@ -350,6 +351,26 @@ return (
 <label style={lbl}>Teléfono / WhatsApp<input style={inp} value={f.telefono || ""} onChange={set("telefono")} placeholder="+51 9..." /></label>
 </div>
 <div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado} onClick={() => enviar("huesped", { nombre: f.nombre, apellido: f.apellido, email: f.email, telefono: f.telefono }, "✓ Datos del huésped guardados en Areca.")}>Guardar en Areca</button></div>
+</div>}
+
+{abierto === "acomp" && <div>
+<div style={{ fontSize: 12.5, marginBottom: 8 }}>Principal: <b>{viva.huesped.nombre} {viva.huesped.apellido}</b> · Reserva para {viva.adultos || 0} adulto(s){(viva.ninos || []).length ? ` y ${viva.ninos.length} niño(s)` : ""}</div>
+{(f.acomp || []).map((x, i) => { const cambiar = (k) => (e) => { const l = [...f.acomp]; l[i] = { ...l[i], [k]: e.target.value }; setF({ ...f, acomp: l }); };
+const edad = x.fechaNacimiento ? Math.floor((Date.now() - new Date(x.fechaNacimiento + "T12:00:00")) / 31557600000) : null;
+return <div key={x.id || "n" + i} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr)) 34px", gap: 6, alignItems: "end", marginBottom: 8, paddingBottom: 8, borderBottom: `1px dashed ${T.cardBorder}` }}>
+<label style={lbl}>Nombre<input style={inp} value={x.nombre} onChange={cambiar("nombre")} /></label>
+<label style={lbl}>Apellido<input style={inp} value={x.apellido} onChange={cambiar("apellido")} /></label>
+<label style={lbl}>Fecha de nacimiento{edad != null && edad >= 0 ? ` (${edad} años${edad < 18 ? ", niño" : ""})` : ""}<input type="date" style={inp} value={x.fechaNacimiento || ""} onChange={cambiar("fechaNacimiento")} /></label>
+<label style={lbl}>Documento<input style={inp} value={x.documento || ""} onChange={cambiar("documento")} placeholder="DNI / pasaporte" /></label>
+<label style={lbl}>País (2 letras)<input style={inp} maxLength={2} value={x.nacionalidad || ""} onChange={cambiar("nacionalidad")} placeholder="PE, US…" /></label>
+<button title="Quitar" onClick={() => setF({ ...f, acomp: f.acomp.filter((_, j) => j !== i) })} style={{ ...btn(false), padding: "7px 0", color: "#D98A7D" }}>✕</button>
+</div>; })}
+{!(f.acomp || []).length && <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 8 }}>Sin acompañantes registrados.</div>}
+<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+<button style={btn(false)} onClick={() => setF({ ...f, acomp: [...(f.acomp || []), { nombre: "", apellido: viva.huesped.apellido || "", fechaNacimiento: "", documento: "", nacionalidad: "" }] })}>+ Agregar acompañante</button>
+<button style={btn(true)} disabled={ocupado} onClick={() => enviar("acompanantes", { lista: (f.acomp || []).map((x) => ({ id: x.id, nombre: x.nombre, apellido: x.apellido, fechaNacimiento: x.fechaNacimiento, documento: x.documento, nacionalidad: x.nacionalidad })) }, "✓ Acompañantes guardados en Areca.")}>Guardar en Areca</button>
+</div>
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>Los nombres tipo "Jack Cunningham 2" los crea Areca como espacio libre: cámbialos por el nombre real. Si agregas un niño, actualiza también "Fechas y personas" con su edad, porque eso cambia el precio.</div>
 </div>}
 
 {abierto === "domo" && <div>
@@ -451,7 +472,8 @@ background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomen
 <div><div style={etq}>Check-in</div><div style={val}>{fl(b.llegada)}</div></div>
 <div><div style={etq}>Salida</div><div style={val}>{fl(b.salida)}</div></div>
 <div><div style={etq}>Noches</div><div style={val}>{noches}</div></div>
-<div><div style={etq}>Huéspedes</div><div style={val}>{b.adultos || 0} adulto(s){b.ninos ? ` · ${b.ninos} niño(s)` : ""}</div></div>
+<div><div style={etq}>Huéspedes</div><div style={val}>{b.adultos || 0} adulto(s){b.ninos ? ` · ${b.ninos} niño(s)` : ""}</div>
+{(b.acompanantes || []).length > 0 && <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 3 }}>+ {b.acompanantes.join(", ")}</div>}</div>
 <div><div style={etq}>Tarifa</div><div style={val}>{b.tarifa || "—"}</div></div>
 <div><div style={etq}>Canal</div><div style={val}>{c.n}</div></div>
 </div>
