@@ -49,7 +49,9 @@ const CANALES = [
 { k: "booking", n: "Booking.com" },
 { k: "expedia", n: "Expedia" },
 { k: "airbnb", n: "Airbnb" },
-{ k: "agencia", n: "Agencia" },
+{ k: "hyperguest", n: "HyperGuest" },
+{ k: "limatours", n: "Lima Tours" },
+{ k: "agencia", n: "Otra agencia" },
 { k: "google", n: "Google" },
 ];
 function canalKey(txt) {
@@ -57,7 +59,9 @@ const t = String(txt || "").toLowerCase();
 if (t.includes("booking")) return "booking";
 if (t.includes("expedia")) return "expedia";
 if (t.includes("airbnb")) return "airbnb";
-if (t.includes("hyper") || t.includes("lima") || t.includes("agencia")) return "agencia";
+if (t.includes("hyper")) return "hyperguest";
+if (t.includes("lima")) return "limatours";
+if (t.includes("agencia") || t.includes("agency")) return "agencia";
 if (t.includes("google")) return "google";
 return "directo";
 }
@@ -116,6 +120,14 @@ agencia: "Accommodation is billed to the agency. Only extras are paid at the hot
 },
 },
 };
+// HyperGuest y Lima Tours funcionan como agencia: mismos textos de condiciones y pago
+const AGENCIAS = ["agencia", "hyperguest", "limatours"];
+for (const l of Object.keys(TX)) {
+for (const campo of ["pol", "pago"]) { TX[l][campo].hyperguest = TX[l][campo].agencia; TX[l][campo].limatours = TX[l][campo].agencia; }
+TX[l].lbl.hyperguest = l === "es" ? "Reserva HyperGuest" : "HyperGuest booking";
+TX[l].lbl.limatours = l === "es" ? "Voucher Lima Tours" : "Lima Tours voucher";
+}
+
 
 function fechaTexto(iso, lang) {
 if (!iso) return "—";
@@ -160,7 +172,7 @@ const adultos = num(r.areca_adultos) ?? num(r.aloha_adultos);
 const ninos = num(r.areca_ninos) ?? num(r.aloha_ninos);
 const hues = [adultos ? t.adultos(adultos) : null, ninos ? t.ninos(ninos) : null].filter(Boolean).join(" · ");
 const domo = r.domo_codigo ? `${lang === "en" ? "Dome" : "Domo"} ${String(r.domo_codigo).replace(/\D/g, "") || r.domo_codigo}` : null;
-const montos = canal !== "agencia" && total != null;
+const montos = !AGENCIAS.includes(canal) && total != null;
 return { t, mon, total, pagado: pagado ?? 0, saldo: saldo ?? (total != null ? total - (pagado || 0) : null), hues, domo, montos,
 lbl: t.lbl[canal], ref, refAreca: refAreca && refAreca !== ref ? refAreca : "", llegada: fechaTexto(r.fecha_llegada, lang), salida: fechaTexto(r.fecha_salida, lang), n: noches(r.fecha_llegada, r.fecha_salida),
 lang, nombre: primerNombre(r.huesped), pol: t.pol[canal], pago: t.pago[canal], canalNombre: CANALES.find((c) => c.k === canal).n };
