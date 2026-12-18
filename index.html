@@ -585,6 +585,8 @@ const domos = (b.domos && b.domos.length ? b.domos : [dm]);
 const [domoSel, setDomoSel] = useState(dm);
 // Consumos y resumen de check-out se abren solo al pulsar su botón (18 dic)
 const [panel, setPanel] = useState("");
+// Verde con ✓ cuando ya se hizo (18 dic, Dante)
+const hecho = (k) => (k === "in" && (estado === "check_in" || estado === "check_out")) || (k === "out" && estado === "check_out");
 const abrirPanel = (k) => { setPanel((p) => (p === k ? "" : k)); setTimeout(() => { const el = document.getElementById("panel-" + k); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); };
 const info = porDomo[domoSel] || {};
 const id = info.reserva_id;
@@ -633,8 +635,8 @@ return (
 {id ? (
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14 }}>
 {acciones.map((x) => <a key={x.k} href={x.href} onClick={(e) => { if (x.k === "cons" || x.k === "out") { e.preventDefault(); abrirPanel(x.k); } }} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
-background: panel === x.k ? T.gold : "transparent", color: panel === x.k ? T.bg : T.ivory, border: `1px solid ${panel === x.k ? T.gold : T.cardBorder}` }}
-onMouseEnter={(e) => { if (panel !== x.k) e.currentTarget.style.borderColor = T.gold; }} onMouseLeave={(e) => { if (panel !== x.k) e.currentTarget.style.borderColor = T.cardBorder; }}>{x.txt}{panel === x.k ? " ▾" : ""}</a>)}
+background: hecho(x.k) ? T.green : panel === x.k ? T.gold : "transparent", color: hecho(x.k) || panel === x.k ? T.bg : T.ivory, border: `1px solid ${hecho(x.k) ? T.green : panel === x.k ? T.gold : T.cardBorder}` }}
+onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.borderColor = T.gold; }} onMouseLeave={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.borderColor = T.cardBorder; }}>{hecho(x.k) ? (x.k === "in" ? "✓ Check-in hecho" : "✓ Check-out hecho") : x.txt}{panel === x.k ? " ▾" : ""}</a>)}
 </div>
 ) : <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 12 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min).</div>}
 {domos.length > 1 && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8, fontSize: 12 }}>
