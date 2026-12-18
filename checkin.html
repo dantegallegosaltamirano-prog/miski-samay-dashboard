@@ -550,9 +550,43 @@ return (
 
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Datos del huésped</div>
-<div style={{ fontSize: 11, color: T.ivoryMuted, marginBottom: 10 }}>
-Por ahora se llenan a mano (el escaneo automático vuelve cuando esté lista la conexión con Aloha en setiembre).
+{/* Datos del huésped en 2 filas (18 dic, Dante); el aviso de Areca va debajo */}
+<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr)", gap: 8, marginBottom: 10 }}>
+<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Nombre completo<input style={inputStyle} placeholder="Nombre completo" value={nombre} onChange={(e) => setNombre(e.target.value)} /></label>
+<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Tipo de documento<select style={inputStyle} value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
+<option value="">Tipo de documento</option>
+<option value="DNI">DNI</option>
+<option value="Pasaporte">Pasaporte</option>
+<option value="CE">Carné de Extranjería</option>
+</select></label>
+<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>N.º de documento<input style={inputStyle} placeholder="N° de documento" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value)} /></label>
+<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>País<select style={inputStyle} value={pais} onChange={(e) => setPais(e.target.value)}>
+<option value="">Selecciona país</option>
+{PAISES.map((p) => <option key={p} value={p}>{p}</option>)}
+</select></label>
+<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Celular<input style={inputStyle} placeholder="Celular" value={celular} onChange={(e) => setCelular(e.target.value)} /></label>
+<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Correo<input style={inputStyle} placeholder="Correo electrónico" value={correo} onChange={(e) => setCorreo(e.target.value)} /></label>
 </div>
+{/* TAM oculta (18 dic, Dante): Migraciones no permite consultarla de forma automática (pide captcha), así que no ayuda. */}
+{false && tipoDocumento === "Pasaporte" && (
+  <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 13 }}>
+    <div style={{ fontWeight: 700, marginBottom: 4 }}>🛂 TAM — Tarjeta Andina de Migración</div>
+    <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 10 }}>Para el beneficio de exportación (hospedaje sin IGV a turistas extranjeros): revisa en Migraciones el ingreso del huésped al Perú. El botón copia el pasaporte para pegarlo allá.</div>
+    <button type="button" onClick={() => { try { navigator.clipboard.writeText((numeroDocumento || "").replace(/[^A-Za-z0-9]/g, "")); } catch (e) {} window.open("https://www.gob.pe/institucion/migraciones/campa%C3%B1as/28799-descarga-tu-tarjeta-andina-de-migracion-virtual", "_blank"); }} style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${T.gold}`, background: "transparent", color: T.gold, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>🔎 Verificar TAM en Migraciones</button>
+    <div style={{ marginBottom: 6 }}>¿TAM verificada (ingresó al Perú como turista)?</div>
+    <div style={{ display: "flex", gap: 8, marginBottom: tamVerificada === true ? 10 : 0 }}>
+      {[{ v: true, t: "✅ Sí" }, { v: false, t: "❌ No" }].map((o) => (
+        <button key={o.t} type="button" onClick={() => setTamVerificada(o.v)} style={{ flex: 1, padding: "8px 10px", borderRadius: 8, cursor: "pointer", fontWeight: 700, border: `1px solid ${tamVerificada === o.v ? T.gold : T.cardBorder}`, background: tamVerificada === o.v ? "rgba(201,162,74,0.15)" : "transparent", color: tamVerificada === o.v ? T.gold : T.ivory }}>{o.t}</button>
+      ))}
+    </div>
+    {tamVerificada === true && (
+      <div>
+        <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 4 }}>Fecha de ingreso al Perú (según la TAM)</div>
+        <input type="date" style={inputStyle} value={tamFechaIngreso} onChange={(e) => setTamFechaIngreso(e.target.value)} />
+      </div>
+    )}
+  </div>
+)}
 {reserva && (reserva.arecaReferencia || reserva.arecaCanal) && (() => {
 const mon = reserva.arecaMoneda || "USD";
 const total = reserva.arecaTotal != null ? Number(reserva.arecaTotal) : null;
@@ -577,7 +611,7 @@ return (
 <div style={{ fontWeight: 600, marginBottom: 3 }}>📝 Notas del huésped</div><div style={{ whiteSpace: "pre-wrap" }}>{reserva.arecaNotas}</div></div>}
 {(reserva.arecaHuespedes || []).length > 0 && (() => { const ac = acompanantesDeAreca(reserva.arecaHuespedes); const t = reserva.arecaHuespedes[0];
 return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border: "1px solid rgba(107,143,113,0.4)", borderRadius: 6, padding: "8px 10px" }}>
-<div style={{ fontWeight: 600, color: T.green, marginBottom: 3 }}>✓ Datos llenados en la ficha (ya están cargados abajo)</div>
+<div style={{ fontWeight: 600, color: T.green, marginBottom: 3 }}>✓ Datos llenados en la ficha (ya están cargados arriba)</div>
 <div>Titular: <b>{[t.firstName, t.lastName].filter(Boolean).join(" ")}</b>{t.documentNumber ? ` · ${TIPO_DOC_ARECA[t.documentType] || "Doc."} ${t.documentNumber}` : " · falta documento"}{paisDeIso(t.nationality || t.country) ? ` · ${paisDeIso(t.nationality || t.country)}` : ""}</div>
 {ac.length > 0 && <div style={{ marginTop: 3 }}>👥 Acompañantes (se guardan al completar el check-in):{ac.map((a, i) => <div key={i} style={{ paddingLeft: 18 }}>{a.nombreCompleto}{a.numeroDocumento ? ` · ${a.tipoDocumento || ""} ${a.numeroDocumento}` : " · falta documento"}{a.pais ? ` · ${a.pais}` : ""}</div>)}</div>}
 <div style={{ color: T.ivoryMuted, marginTop: 4 }}>Revisa las tarifas de abajo y aprueba el check-in. Para corregir datos, usa la ficha del calendario.</div>
@@ -590,42 +624,6 @@ return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border:
 📥 Datos traídos de Aloha ({reserva.alohaCodigo}){reserva.alohaTotal != null ? ` · Total ${reserva.alohaMoneda || "USD"} ${Number(reserva.alohaTotal).toFixed(2)}` : ""}{Number(reserva.alohaPagado) > 0 ? ` · Ya pagado ${reserva.alohaMoneda || "USD"} ${Number(reserva.alohaPagado).toFixed(2)}` : ""}{reserva.alohaAdultos ? ` · ${reserva.alohaAdultos} adulto(s)` : ""}. Revisa y completa lo que falte (canal, documento, país).
 </div>
 )}
-<input style={{ ...inputStyle, marginBottom: 8 }} placeholder="Nombre completo" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
-<select style={inputStyle} value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
-<option value="">Tipo de documento</option>
-<option value="DNI">DNI</option>
-<option value="Pasaporte">Pasaporte</option>
-<option value="CE">Carné de Extranjería</option>
-</select>
-<input style={inputStyle} placeholder="N° de documento" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value)} />
-</div>
-{/* TAM oculta (18 dic, Dante): Migraciones no permite consultarla de forma automática (pide captcha), así que no ayuda. */}
-{false && tipoDocumento === "Pasaporte" && (
-  <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 13 }}>
-    <div style={{ fontWeight: 700, marginBottom: 4 }}>🛂 TAM — Tarjeta Andina de Migración</div>
-    <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 10 }}>Para el beneficio de exportación (hospedaje sin IGV a turistas extranjeros): revisa en Migraciones el ingreso del huésped al Perú. El botón copia el pasaporte para pegarlo allá.</div>
-    <button type="button" onClick={() => { try { navigator.clipboard.writeText((numeroDocumento || "").replace(/[^A-Za-z0-9]/g, "")); } catch (e) {} window.open("https://www.gob.pe/institucion/migraciones/campa%C3%B1as/28799-descarga-tu-tarjeta-andina-de-migracion-virtual", "_blank"); }} style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${T.gold}`, background: "transparent", color: T.gold, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>🔎 Verificar TAM en Migraciones</button>
-    <div style={{ marginBottom: 6 }}>¿TAM verificada (ingresó al Perú como turista)?</div>
-    <div style={{ display: "flex", gap: 8, marginBottom: tamVerificada === true ? 10 : 0 }}>
-      {[{ v: true, t: "✅ Sí" }, { v: false, t: "❌ No" }].map((o) => (
-        <button key={o.t} type="button" onClick={() => setTamVerificada(o.v)} style={{ flex: 1, padding: "8px 10px", borderRadius: 8, cursor: "pointer", fontWeight: 700, border: `1px solid ${tamVerificada === o.v ? T.gold : T.cardBorder}`, background: tamVerificada === o.v ? "rgba(201,162,74,0.15)" : "transparent", color: tamVerificada === o.v ? T.gold : T.ivory }}>{o.t}</button>
-      ))}
-    </div>
-    {tamVerificada === true && (
-      <div>
-        <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 4 }}>Fecha de ingreso al Perú (según la TAM)</div>
-        <input type="date" style={inputStyle} value={tamFechaIngreso} onChange={(e) => setTamFechaIngreso(e.target.value)} />
-      </div>
-    )}
-  </div>
-)}
-<select style={{ ...inputStyle, marginBottom: 8 }} value={pais} onChange={(e) => setPais(e.target.value)}>
-<option value="">Selecciona país</option>
-{PAISES.map((p) => <option key={p} value={p}>{p}</option>)}
-</select>
-<input style={{ ...inputStyle, marginBottom: 8 }} placeholder="Celular" value={celular} onChange={(e) => setCelular(e.target.value)} />
-<input style={inputStyle} placeholder="Correo electrónico" value={correo} onChange={(e) => setCorreo(e.target.value)} />
 </div>
 
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
