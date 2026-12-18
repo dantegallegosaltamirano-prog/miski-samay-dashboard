@@ -539,7 +539,7 @@ const [error, setError] = useState(null);
 const avisar = (tipo) => { try { window.parent.postMessage({ tipo }, "*"); } catch (_) {} };
 useEffect(() => {
 document.body.style.background = "transparent";
-fetch(`${API_BASE_URL}/api/reservas-lista?id=${id}`).then((x) => x.json()).then((d) => { if (Array.isArray(d) && d[0]) setR(d[0]); else setError("No se encontró la reserva"); }).catch(() => setError("No se pudo conectar"));
+fetch(`${API_BASE_URL}/api/reservas-lista?id=${id}`).then((x) => x.json()).then((d) => { if (Array.isArray(d) && d[0]) setR(d[0]); else setError(d && d.error ? "El servidor aún se está actualizando. Cierra y vuelve a intentar en 1 o 2 minutos." : "No se encontró la reserva"); }).catch(() => setError("No se pudo conectar"));
 }, []);
 if (error) return <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.6)" }} onClick={() => avisar("miski-conf-cerrar")}><div style={{ background: T.card, color: T.ivory, padding: 20, borderRadius: 12 }}>{error}</div></div>;
 if (!r) return <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.6)", color: T.ivory }}>Cargando confirmación…</div>;
