@@ -581,41 +581,31 @@ return (
 
 // Resumen para el check-out (18 dic): hospedaje + consumos en US$ y S/, con tipo de cambio editable
 function ResumenCheckout({ b, dm, id, estado, hrefCheckout, varios }) {
+// 18 dic (Dante): hospedaje solo en su moneda (US$) y consumos solo en S/, sin tipo de cambio aquí
 const [consumosPen, setConsumosPen] = useState(null);
 useEffect(() => { if (!id) { setConsumosPen(0); return; } fetch(`${API_BASE_URL}/api/reservas/${id}/consumos`).then((r) => r.json()).then((d) => setConsumosPen(Array.isArray(d) ? d.reduce((a, c) => a + Number(c.subtotal || 0), 0) : 0)).catch(() => setConsumosPen(0)); }, [id]);
-const [tc, setTc] = useState("");
-const t = Number(tc) > 0 ? Number(tc) : 0;
-useEffect(() => { fetch(`${API_BASE_URL}/api/tipo-cambio`).then((r) => r.json()).then((d) => setTc((v) => v || String(d.tipoCambio || "3.75"))).catch(() => setTc((v) => v || "3.75")); }, []);
-const mon = b.moneda || "USD";
-const enUsd = (v) => (mon === "PEN" ? (t ? v / t : null) : v);
-const enPen = (v) => (mon === "PEN" ? v : (t ? v * t : null));
+const mon = b.moneda === "PEN" ? "S/" : "US$";
 const hosp = Number(b.total || 0), pag = Number(b.pagado || 0), sal = b.saldo != null ? Number(b.saldo) : hosp - pag;
 const cons = Number(consumosPen || 0);
-const filas = [
-["🏕️ Hospedaje (reserva completa)", enUsd(hosp), enPen(hosp)],
-["Ya pagado", enUsd(pag) != null ? -enUsd(pag) : null, enPen(pag) != null ? -enPen(pag) : null],
-["Saldo de hospedaje", enUsd(sal), enPen(sal)],
-[`🍽️ Consumos${varios ? " del " + dm : ""}`, t ? cons / t : null, cons],
-];
-const totU = enUsd(sal) != null && t ? enUsd(sal) + cons / t : null, totP = enPen(sal) != null ? enPen(sal) + cons : null;
-const f2 = (v) => (v == null ? "—" : (v < 0 ? "−" : "") + Math.abs(v).toFixed(2));
+const f2 = (v) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
 const ota = /booking|expedia|airbnb|hyper|lima/i.test(b.canal || "");
+const filas = [
+["🏕️ Hospedaje (reserva completa)", `${mon} ${f2(hosp)}`, false],
+["Ya pagado", `${mon} ${f2(-pag)}`, true],
+["Saldo de hospedaje", `${mon} ${f2(sal)}`, false],
+[`🍽️ Consumos${varios ? " del " + dm : ""}`, `S/ ${f2(cons)}`, false],
+];
 const td = { padding: "6px 8px", textAlign: "right", whiteSpace: "nowrap" };
 return (
 <div style={{ border: `1px solid ${T.gold}`, borderRadius: 10, padding: 12, background: T.bg, marginTop: 12 }}>
-<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
 <div style={{ fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, textTransform: "uppercase" }}>🧾 Resumen para check-out y comprobante</div>
-<label style={{ fontSize: 12, color: T.ivoryMuted, display: "flex", alignItems: "center", gap: 6 }}>Tipo de cambio S/ por US$
-<input type="number" step="0.001" min="0" value={tc} onChange={(e) => setTc(e.target.value)} style={{ width: 80, background: T.card, border: `1px solid ${t ? T.cardBorder : "#D98A7D"}`, color: T.ivory, borderRadius: 6, padding: "5px 7px", fontSize: 13 }} /></label>
-</div>
 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
-<thead><tr><th style={{ textAlign: "left", fontSize: 11, color: T.ivoryMuted, padding: "4px 8px" }}>Concepto</th><th style={{ ...td, fontSize: 11, color: T.ivoryMuted }}>US$</th><th style={{ ...td, fontSize: 11, color: T.ivoryMuted }}>S/</th></tr></thead>
-<tbody>{filas.map(([n, u, p2], i) => <tr key={i} style={{ borderTop: `1px solid ${T.cardBorder}`, color: i === 1 ? T.ivoryMuted : T.ivory }}><td style={{ padding: "6px 8px" }}>{n}</td><td style={td}>{f2(u)}</td><td style={td}>{f2(p2)}</td></tr>)}
-<tr style={{ borderTop: `2px solid ${T.gold}`, fontWeight: 800 }}><td style={{ padding: "8px" }}>Total por cobrar</td><td style={{ ...td, color: T.gold }}>{f2(totU)}</td><td style={{ ...td, color: T.gold }}>{f2(totP)}</td></tr></tbody>
+<tbody>{filas.map(([n, v, apagado], i) => <tr key={i} style={{ borderTop: i ? `1px solid ${T.cardBorder}` : "none", color: apagado ? T.ivoryMuted : T.ivory }}><td style={{ padding: "6px 8px" }}>{n}</td><td style={td}>{v}</td></tr>)}
+<tr style={{ borderTop: `2px solid ${T.gold}`, fontWeight: 800 }}><td style={{ padding: "8px" }}>Total por cobrar</td><td style={{ ...td, color: T.gold }}>{mon} {f2(sal)} <span style={{ color: T.ivoryMuted, fontWeight: 600 }}>+</span> S/ {f2(cons)}</td></tr></tbody>
 </table>
-<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>{ota ? `Reserva de ${b.canal}: si el canal cobró el hospedaje, en el check-out solo se cobran los consumos. ` : ""}El tipo de cambio que pongas aquí pasa al check-out, donde eliges si paga en soles, en dólares o en ambas monedas (pago mixto) y emites la boleta o factura ante SUNAT.</div>
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>{ota ? `Reserva de ${b.canal}: si el canal cobró el hospedaje, en el check-out solo se cobran los consumos. ` : ""}El hospedaje va en dólares y los consumos en soles. Si el huésped quiere pagar en otra moneda, el tipo de cambio se elige en la pantalla de check-out.</div>
 {!hrefCheckout && <div style={{ fontSize: 12, color: T.amber, marginTop: 8 }}>{estado === "check_out" ? "Esta estadía ya tiene check-out." : "El check-out se habilita después del check-in."}</div>}
-{hrefCheckout && <a href={hrefCheckout + (t ? `&tc=${t}` : "")} style={{ display: "inline-block", marginTop: 8, background: T.gold, color: T.bg, borderRadius: 8, padding: "8px 14px", fontWeight: 800, fontSize: 13, textDecoration: "none" }}>← Ir al check-out y comprobante</a>}
+{hrefCheckout && <a href={hrefCheckout} style={{ display: "inline-block", marginTop: 8, background: T.gold, color: T.bg, borderRadius: 8, padding: "8px 14px", fontWeight: 800, fontSize: 13, textDecoration: "none" }}>← Ir al check-out y comprobante</a>}
 </div>
 );
 }
