@@ -536,7 +536,9 @@ Cargar{totalCarrito + (Number(libre.monto) || 0) > 0 ? ` S/ ${(totalCarrito + (l
 }
 
 // Resumen para el check-out (18 dic): hospedaje + consumos en US$ y S/, con tipo de cambio editable
-function ResumenCheckout({ b, dm, consumosPen, hrefCheckout, varios }) {
+function ResumenCheckout({ b, dm, id, estado, hrefCheckout, varios }) {
+const [consumosPen, setConsumosPen] = useState(null);
+useEffect(() => { if (!id) { setConsumosPen(0); return; } fetch(`${API_BASE_URL}/api/reservas/${id}/consumos`).then((r) => r.json()).then((d) => setConsumosPen(Array.isArray(d) ? d.reduce((a, c) => a + Number(c.subtotal || 0), 0) : 0)).catch(() => setConsumosPen(0)); }, [id]);
 const [tc, setTc] = useState("");
 const t = Number(tc) > 0 ? Number(tc) : 0;
 useEffect(() => { fetch(`${API_BASE_URL}/api/tipo-cambio`).then((r) => r.json()).then((d) => setTc((v) => v || String(d.tipoCambio || "3.75"))).catch(() => setTc((v) => v || "3.75")); }, []);
@@ -568,6 +570,7 @@ return (
 <tr style={{ borderTop: `2px solid ${T.gold}`, fontWeight: 800 }}><td style={{ padding: "8px" }}>Total por cobrar</td><td style={{ ...td, color: T.gold }}>{f2(totU)}</td><td style={{ ...td, color: T.gold }}>{f2(totP)}</td></tr></tbody>
 </table>
 <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>{ota ? `Reserva de ${b.canal}: si el canal cobró el hospedaje, en el check-out solo se cobran los consumos. ` : ""}El tipo de cambio que pongas aquí pasa al check-out, donde eliges si paga en soles, en dólares o en ambas monedas (pago mixto) y emites la boleta o factura ante SUNAT.</div>
+{!hrefCheckout && <div style={{ fontSize: 12, color: T.amber, marginTop: 8 }}>{estado === "check_out" ? "Esta estadía ya tiene check-out." : "El check-out se habilita después del check-in."}</div>}
 {hrefCheckout && <a href={hrefCheckout + (t ? `&tc=${t}` : "")} style={{ display: "inline-block", marginTop: 8, background: T.gold, color: T.bg, borderRadius: 8, padding: "8px 14px", fontWeight: 800, fontSize: 13, textDecoration: "none" }}>← Ir al check-out y comprobante</a>}
 </div>
 );
@@ -580,7 +583,9 @@ const canalTxt = c.n + (c.k === "directo" && b.referido ? ` · ${b.referido}` : 
 const porDomo = b.por_domo || {};
 const domos = (b.domos && b.domos.length ? b.domos : [dm]);
 const [domoSel, setDomoSel] = useState(dm);
-const [consumosPen, setConsumosPen] = useState(null);
+// Consumos y resumen de check-out se abren solo al pulsar su botón (18 dic)
+const [panel, setPanel] = useState("");
+const abrirPanel = (k) => { setPanel((p) => (p === k ? "" : k)); setTimeout(() => { const el = document.getElementById("panel-" + k); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); };
 const info = porDomo[domoSel] || {};
 const id = info.reserva_id;
 const estado = info.estado;
@@ -627,8 +632,8 @@ return (
 {/* Acciones */}
 {id ? (
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14 }}>
-{acciones.map((x) => <a key={x.k} href={x.href} onClick={(e) => { if (x.k === "cons") { const el = document.getElementById("consumos-ficha"); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: "smooth", block: "start" }); } } }} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
-background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomendado ? T.bg : T.ivory, border: `1px solid ${x.k === recomendado ? T.gold : T.cardBorder}` }}>{x.txt}</a>)}
+{acciones.map((x) => <a key={x.k} href={x.href} onClick={(e) => { if (x.k === "cons" || x.k === "out") { e.preventDefault(); abrirPanel(x.k); } }} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
+background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomendado ? T.bg : T.ivory, border: `1px solid ${x.k === recomendado ? T.gold : T.cardBorder}`, outline: panel === x.k ? `2px solid ${T.ivory}` : "none" }}>{x.txt}{panel === x.k ? " ▾" : ""}</a>)}
 </div>
 ) : <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 12 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min).</div>}
 {domos.length > 1 && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8, fontSize: 12 }}>
@@ -693,8 +698,8 @@ background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomen
 {b.notas_internas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", color: T.ivoryMuted }}>{b.notas_internas}</div>}
 </div>}
 
-<ConsumosFicha id={id} dm={domoSel} estado={estado} onTotal={setConsumosPen} />
-<ResumenCheckout b={b} dm={domoSel} consumosPen={consumosPen} varios={domos.length > 1} hrefCheckout={id && estado === "check_in" ? `checkout.html?id=${id}` : null} />
+{panel === "cons" && <div id="panel-cons"><ConsumosFicha id={id} dm={domoSel} estado={estado} /></div>}
+{panel === "out" && <div id="panel-out"><ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={id && estado === "check_in" ? `checkout.html?id=${id}` : null} /></div>}
 
 {/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
 <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />
