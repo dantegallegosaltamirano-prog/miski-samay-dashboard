@@ -732,6 +732,17 @@ const [datos, setDatos] = useState(null);
 const [sel, setSel] = useState(null); // { b, dm }
 const [vuelta, setVuelta] = useState(0);
 const recargar = () => { setTimeout(() => setVuelta((v) => v + 1), 4000); setTimeout(() => setVuelta((v) => v + 1), 15000); };
+const [actualizando, setActualizando] = useState("");
+async function actualizarAreca() {
+setActualizando("…");
+try {
+const r = await fetch(`${API_BASE_URL}/api/areca-edicion/sincronizar`, { method: "POST" });
+const d = await r.json();
+setActualizando(d.error ? "⚠️ " + d.error : d.omitido ? "✓ " + d.omitido : "✓ Actualizado" + (d.cambiosDomo && d.cambiosDomo.movidas ? ` (${d.cambiosDomo.movidas} cambio(s) de domo)` : ""));
+setVuelta((v) => v + 1);
+} catch (_) { setActualizando("⚠️ No se pudo conectar"); }
+setTimeout(() => setActualizando(""), 8000);
+}
 const DIAS = 21;
 useEffect(() => {
 const cargar = () => fetch(`${API_BASE_URL}/api/areca-panel/reservas?desde=${inicio}&hasta=${calSumar(inicio, DIAS - 1)}`).then((r) => r.json())
@@ -752,6 +763,8 @@ return (
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
 <div style={{ fontSize: 15, fontWeight: 600 }}>📅 Ocupación por domo</div>
 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+{actualizando && actualizando !== "…" && <span style={{ fontSize: 11.5, color: actualizando[0] === "✓" ? T.green : "#D98A7D" }}>{actualizando}</span>}
+<button style={btn} disabled={actualizando === "…"} onClick={actualizarAreca} title="Trae ya los cambios hechos en Areca">{actualizando === "…" ? "Actualizando…" : "🔄 Actualizar desde Areca"}</button>
 <button style={btn} onClick={() => setInicio(calSumar(inicio, -7))}>← 1 semana</button>
 <button style={{ ...btn, color: inicio === calSumar(hoy, -1) ? T.gold : T.ivoryMuted }} onClick={() => setInicio(calSumar(hoy, -1))}>Hoy</button>
 <button style={btn} onClick={() => setInicio(calSumar(inicio, 7))}>1 semana →</button>
