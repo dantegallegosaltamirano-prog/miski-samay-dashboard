@@ -115,6 +115,7 @@ arecaReferencia: data.areca_referencia || null, arecaCanal: data.areca_canal || 
 arecaTotal: data.areca_total, arecaPagado: data.areca_pagado, arecaSaldo: data.areca_saldo,
 arecaMoneda: data.areca_moneda || null, arecaAdultos: data.areca_adultos || null, arecaNinos: data.areca_ninos || null,
 etiquetaFechas: `${fechas.length} noche(s)`,
+referidoPor: data.referido_por || null, // elegido en la ficha del Dashboard (18 dic)
 });
 setCargando(false);
 })
@@ -182,6 +183,10 @@ if (Array.isArray(data)) setDomosOcupados(data.map(d => d.codigo));
 React.useEffect(() => {
 if (reserva) {
 setCanal(reserva.canal);
+if (reserva.canal === "Directo" && reserva.referidoPor) {
+const r = OPCIONES_REFERIDO.find((o) => sinTildes(o) === sinTildes(reserva.referidoPor));
+if (r && r !== "Otro (especificar)") setReferido(r); else { setReferido("Otro (especificar)"); setReferidoOtro(reserva.referidoPor); }
+}
 const totalRef = reserva.arecaTotal != null ? reserva.arecaTotal : reserva.alohaTotal;
 const monedaRef = (reserva.arecaTotal != null ? reserva.arecaMoneda : reserva.alohaMoneda) || "USD";
 setNoches(reserva.fechas.map((f) => ({ fecha: f, base: (reserva.canal === "Directo" && totalRef && monedaRef === "USD" && reserva.fechas.length) ? (Number(totalRef) / reserva.fechas.length).toFixed(2) : "", impuesto: "", servicio: "", comision: "" })));

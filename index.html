@@ -271,6 +271,7 @@ const k = t.includes("booking") ? "booking" : t.includes("expedia") ? "expedia" 
 return CAL_CANALES.find((c) => c.k === k);
 }
 function calSumar(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+const OPCIONES_REFERIDO = ["Saúl", "Trotamundos", "Amath Perú", "Página web", "Google search", "Otro (especificar)"]; // mismas que check-in
 const TIPOS_DOC = [["", "Elegir…"], ["ID_CARD", "DNI"], ["PASSPORT", "Pasaporte"], ["OTHER", "Otro"]];
 // Países (código ISO de 2 letras, como lo pide Areca) con su nombre en español; los más frecuentes primero
 const PAISES = (() => {
@@ -315,6 +316,24 @@ else setMsg({ ok: false, t: d.error || "No se pudo leer la reserva en Areca" });
 fetch(`${API_BASE_URL}/api/areca-edicion/catalogo`).then((r) => r.json()).then((d) => setCuentas(d.cuentas || [])).catch(() => {});
 }, [abierto]);
 const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+const refIni = b.referido || "";
+const [ref, setRef] = useState(refIni && !OPCIONES_REFERIDO.includes(refIni) ? "Otro (especificar)" : refIni);
+const [refOtro, setRefOtro] = useState(refIni && !OPCIONES_REFERIDO.includes(refIni) ? refIni : "");
+async function guardarReferido() {
+const valor = ref === "Otro (especificar)" ? refOtro.trim() : ref;
+const ids = (b.reserva_ids && b.reserva_ids.length ? b.reserva_ids : Object.values(b.por_domo || {}).map((x) => x.reserva_id)).filter(Boolean);
+if (!ids.length) { setMsg({ ok: false, t: "Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min)." }); return; }
+setOcupado(true); setMsg(null);
+try {
+for (const id of ids) {
+const r = await fetch(`${API_BASE_URL}/api/reservas/${id}/referido`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ referido: valor }) });
+const d = await r.json().catch(() => ({}));
+if (!r.ok || d.ok === false) throw new Error(d.error || "No se pudo guardar");
+}
+setMsg({ ok: true, t: valor ? `✓ Guardado: Directa · ${valor}` : "✓ Referido quitado" }); onCambio && onCambio();
+} catch (e) { setMsg({ ok: false, t: e.message || "No se pudo conectar con el servidor" }); }
+setOcupado(false);
+}
 const ninosLista = () => String(f.ninos || "").split(/[,\s]+/).filter(Boolean).map((x) => parseInt(x, 10)).filter((x) => !isNaN(x));
 async function enviar(ruta, cuerpo, okTxt) {
 setOcupado(true); setMsg(null);
@@ -338,7 +357,8 @@ setOcupado(false);
 const inp = { background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "7px 9px", fontSize: 13, width: "100%" };
 const lbl = { fontSize: 11, color: T.ivoryMuted, display: "block" };
 const btn = (prim, peligro) => ({ background: prim ? (peligro ? "#A83E32" : T.gold) : "transparent", color: prim ? (peligro ? "#fff" : T.bg) : T.ivory, border: `1px solid ${prim ? (peligro ? "#A83E32" : T.gold) : T.cardBorder}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: ocupado ? "wait" : "pointer", opacity: ocupado ? 0.7 : 1 });
-const PEST = [["fechas", "📅 Fechas y personas"], ["huesped", "👤 Huésped"], ["acomp", "👥 Acompañantes"], ["domo", "🔁 Cambiar domo"], ["pago", "💵 Registrar pago"], ["cancelar", "🗑️ Cancelar reserva"]];
+const esDirecta = calCanal(b.canal).k === "directo";
+const PEST = [["fechas", "📅 Fechas y personas"], ["huesped", "👤 Huésped"], ["canal", "🌐 Canal / referido"], ["acomp", "👥 Acompañantes"], ["domo", "🔁 Cambiar domo"], ["pago", "💵 Registrar pago"], ["cancelar", "🗑️ Cancelar reserva"]];
 const montoCot = cot && (cot.totalPrice ?? cot.newTotalPrice ?? cot.total ?? (cot.booking && cot.booking.totalPrice));
 const difCot = cot && (cot.difference ?? cot.priceDifference ?? cot.delta);
 return (
@@ -365,6 +385,18 @@ return (
 <button style={btn(false)} disabled={ocupado} onClick={cotizar}>Ver precio nuevo</button>
 <button style={btn(true)} disabled={ocupado} onClick={() => enviar("cambiar", { checkIn: f.checkIn, checkOut: f.checkOut, adultos: f.adultos, ninos: ninosLista() }, "✓ Fechas y personas actualizadas en Areca. La app se actualiza en unos segundos.")}>Guardar en Areca</button>
 </div></div>}
+
+{abierto === "canal" && <div>
+<div style={{ fontSize: 12.5, marginBottom: 8 }}>Canal en Areca: <b>{calCanal(b.canal).n}</b>{b.canal && calCanal(b.canal).n.toLowerCase() !== String(b.canal).toLowerCase() ? ` (${b.canal})` : ""}</div>
+{esDirecta ? <div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8 }}>
+<label style={lbl}>Directa, ¿de dónde vino?<select style={inp} value={ref} onChange={(e) => setRef(e.target.value)}><option value="">Sin especificar</option>{OPCIONES_REFERIDO.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
+{ref === "Otro (especificar)" && <label style={lbl}>Especifica (otro hotel, agencia, amigo…)<input style={inp} value={refOtro} onChange={(e) => setRefOtro(e.target.value)} placeholder="Ej. Hotel Tunupa" /></label>}
+</div>
+<div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado || (ref === "Otro (especificar)" && !refOtro.trim())} onClick={guardarReferido}>Guardar</button></div>
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>Se guarda en la app (Areca no tiene este dato) y es el mismo campo que eliges en el check-in. Sirve para comisiones y reportes por origen.</div>
+</div> : <div style={{ fontSize: 12, color: T.ivoryMuted }}>Las reservas de {calCanal(b.canal).n} traen el canal desde Areca y no se cambian aquí. El referido solo aplica a reservas directas.</div>}
+</div>}
 
 {abierto === "huesped" && <div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
@@ -435,6 +467,7 @@ return <div key={x.id || "n" + i} style={{ display: "grid", gridTemplateColumns:
 // Ficha del huésped al hacer clic en el calendario (estilo ficha de Areca + acciones de la app), 18 dic
 function AccionesHuesped({ b, dm, hoy, fc, onCerrar, libres, onCambio }) {
 const c = calCanal(b.canal);
+const canalTxt = c.n + (c.k === "directo" && b.referido ? ` · ${b.referido}` : "");
 const porDomo = b.por_domo || {};
 const domos = (b.domos && b.domos.length ? b.domos : [dm]);
 const [domoSel, setDomoSel] = useState(dm);
@@ -472,7 +505,7 @@ return (
 <div style={{ fontSize: 21, fontWeight: 800, marginTop: 2 }}>{b.huesped || "Sin nombre"}</div>
 {docTexto((b.huespedes_lista || [])[0]) && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 1 }}>🪪 {docTexto(b.huespedes_lista[0])}</div>}
 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
-<span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{c.n}</span>
+<span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{canalTxt}</span>
 <span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>
 {llegaHoy && <span style={{ color: T.gold, fontSize: 12, fontWeight: 700 }}>● Llega hoy</span>}
 {saleHoy && <span style={{ color: T.amber, fontSize: 12, fontWeight: 700 }}>● Sale hoy</span>}
@@ -504,7 +537,7 @@ background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomen
 <div><div style={etq}>Huéspedes</div><div style={val}>{b.adultos || 0} adulto(s){b.ninos ? ` · ${b.ninos} niño(s)` : ""}</div>
 </div>
 <div><div style={etq}>Tarifa</div><div style={val}>{b.tarifa || "—"}</div></div>
-<div><div style={etq}>Canal</div><div style={val}>{c.n}</div></div>
+<div><div style={etq}>Canal</div><div style={val}>{canalTxt}</div></div>
 </div>
 {(b.huespedes_lista || []).length > 1 && <React.Fragment>
 <div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
