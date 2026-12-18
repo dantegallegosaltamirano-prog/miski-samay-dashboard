@@ -87,7 +87,7 @@ if (esp) return esp;
 try { return paisEnLista(new Intl.DisplayNames(["es"], { type: "region" }).of(String(c).toUpperCase())); } catch (_) { return null; }
 }
 function acompanantesDeAreca(lista) {
-return (lista || []).slice(1).map((g) => ({ nombreCompleto: [g.firstName, g.lastName].filter(Boolean).join(" ").trim(), tipoDocumento: TIPO_DOC_ARECA[g.documentType] || null, numeroDocumento: g.documentNumber || null, pais: paisDeIso(g.nationality || g.country), nacimiento: g.dateOfBirth || null }))
+return (lista || []).slice(1).map((g) => ({ nombreCompleto: [g.firstName, g.lastName].filter(Boolean).join(" ").trim(), tipoDocumento: TIPO_DOC_ARECA[g.documentType] || null, numeroDocumento: g.documentNumber || null, pais: paisDeIso(g.nationality || g.country) }))
 .filter((a) => a.nombreCompleto && !/ \d+$/.test(a.nombreCompleto)); // "Jack Cunningham 2" = espacio vacío de Areca
 }
 function CheckIn() {

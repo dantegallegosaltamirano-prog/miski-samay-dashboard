@@ -407,19 +407,16 @@ return (
 <label style={lbl}>Tipo de documento<select style={inp} value={f.documentoTipo || ""} onChange={set("documentoTipo")}>{TIPOS_DOC.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
 <label style={lbl}>N.º de documento<input style={inp} value={f.documento || ""} onChange={set("documento")} placeholder="Escribe el número" /></label>
 <label style={lbl}>Nacionalidad<SelectorPais style={inp} value={f.nacionalidad} onChange={set("nacionalidad")} /></label>
-<label style={lbl}>Fecha de nacimiento<input type="date" style={inp} value={f.fechaNacimiento || ""} onChange={set("fechaNacimiento")} /></label>
 </div>
-<div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado} onClick={() => enviar("huesped", { nombre: f.nombre, apellido: f.apellido, email: f.email, telefono: f.telefono, documentoTipo: f.documentoTipo, documento: f.documento, nacionalidad: f.nacionalidad, fechaNacimiento: f.fechaNacimiento }, "✓ Datos del huésped guardados en Areca.")}>Guardar en Areca</button></div>
+<div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado} onClick={() => enviar("huesped", { nombre: f.nombre, apellido: f.apellido, email: f.email, telefono: f.telefono, documentoTipo: f.documentoTipo, documento: f.documento, nacionalidad: f.nacionalidad }, "✓ Datos del huésped guardados en Areca.")}>Guardar en Areca</button></div>
 </div>}
 
 {abierto === "acomp" && <div>
 <div style={{ fontSize: 12.5, marginBottom: 8 }}>Principal: <b>{viva.huesped.nombre} {viva.huesped.apellido}</b> · Reserva para {viva.adultos || 0} adulto(s){(viva.ninos || []).length ? ` y ${viva.ninos.length} niño(s)` : ""}</div>
 {(f.acomp || []).map((x, i) => { const cambiar = (k) => (e) => { const l = [...f.acomp]; l[i] = { ...l[i], [k]: e.target.value }; setF({ ...f, acomp: l }); };
-const edad = x.fechaNacimiento ? Math.floor((Date.now() - new Date(x.fechaNacimiento + "T12:00:00")) / 31557600000) : null;
 return <div key={x.id || "n" + i} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr)) 34px", gap: 6, alignItems: "end", marginBottom: 8, paddingBottom: 8, borderBottom: `1px dashed ${T.cardBorder}` }}>
 <label style={lbl}>Nombre<input style={inp} value={x.nombre} onChange={cambiar("nombre")} /></label>
 <label style={lbl}>Apellido<input style={inp} value={x.apellido} onChange={cambiar("apellido")} /></label>
-<label style={lbl}>Fecha de nacimiento{edad != null && edad >= 0 ? ` (${edad} años${edad < 18 ? ", niño" : ""})` : ""}<input type="date" style={inp} value={x.fechaNacimiento || ""} onChange={cambiar("fechaNacimiento")} /></label>
 <label style={lbl}>Tipo de documento<select style={inp} value={x.documentoTipo || ""} onChange={cambiar("documentoTipo")}>{TIPOS_DOC.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
 <label style={lbl}>N.º de documento<input style={inp} value={x.documento || ""} onChange={cambiar("documento")} placeholder="Escribe el número" /></label>
 <label style={lbl}>Nacionalidad<SelectorPais style={inp} value={x.nacionalidad} onChange={cambiar("nacionalidad")} /></label>
@@ -427,8 +424,8 @@ return <div key={x.id || "n" + i} style={{ display: "grid", gridTemplateColumns:
 </div>; })}
 {!(f.acomp || []).length && <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 8 }}>Sin acompañantes registrados.</div>}
 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-<button style={btn(false)} onClick={() => setF({ ...f, acomp: [...(f.acomp || []), { nombre: "", apellido: viva.huesped.apellido || "", fechaNacimiento: "", documentoTipo: "", documento: "", nacionalidad: "" }] })}>+ Agregar acompañante</button>
-<button style={btn(true)} disabled={ocupado} onClick={() => enviar("acompanantes", { lista: (f.acomp || []).map((x) => ({ id: x.id, nombre: x.nombre, apellido: x.apellido, fechaNacimiento: x.fechaNacimiento, documentoTipo: x.documentoTipo, documento: x.documento, nacionalidad: x.nacionalidad })) }, "✓ Acompañantes guardados en Areca.")}>Guardar en Areca</button>
+<button style={btn(false)} onClick={() => setF({ ...f, acomp: [...(f.acomp || []), { nombre: "", apellido: viva.huesped.apellido || "", documentoTipo: "", documento: "", nacionalidad: "" }] })}>+ Agregar acompañante</button>
+<button style={btn(true)} disabled={ocupado} onClick={() => enviar("acompanantes", { lista: (f.acomp || []).map((x) => ({ id: x.id, nombre: x.nombre, apellido: x.apellido, documentoTipo: x.documentoTipo, documento: x.documento, nacionalidad: x.nacionalidad })) }, "✓ Acompañantes guardados en Areca.")}>Guardar en Areca</button>
 </div>
 <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>Los nombres tipo "Jack Cunningham 2" los crea Areca como espacio libre: cámbialos por el nombre real. Si agregas un niño, actualiza también "Fechas y personas" con su edad, porque eso cambia el precio.</div>
 </div>}
@@ -656,7 +653,7 @@ background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomen
 <div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
 <div style={etq}>Acompañantes</div>
 {b.huespedes_lista.slice(1).map((h, i) => <div key={i} style={{ marginTop: 5 }}><div style={{ fontSize: 13, fontWeight: 600 }}>{h.nombre}</div>
-<div style={{ fontSize: 11.5, color: docTexto(h) ? T.ivoryMuted : T.amber }}>{docTexto(h) || "Falta documento y nacionalidad"}{h.nacimiento ? ` · nac. ${h.nacimiento}` : ""}</div></div>)}
+<div style={{ fontSize: 11.5, color: docTexto(h) ? T.ivoryMuted : T.amber }}>{docTexto(h) || "Falta documento y nacionalidad"}</div></div>)}
 </React.Fragment>}
 <div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
 <div style={etq}>Habitaciones</div>
