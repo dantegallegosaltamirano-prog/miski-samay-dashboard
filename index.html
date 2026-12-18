@@ -271,8 +271,120 @@ const k = t.includes("booking") ? "booking" : t.includes("expedia") ? "expedia" 
 return CAL_CANALES.find((c) => c.k === k);
 }
 function calSumar(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+// Panel de edición dentro de la ficha: cada cambio se envía a Areca (que lo pasa a los canales) y la app se actualiza sola
+function EdicionAreca({ b, dm, libres, onCambio }) {
+const [abierto, setAbierto] = useState("");
+const [viva, setViva] = useState(null);
+const [cuentas, setCuentas] = useState([]);
+const [msg, setMsg] = useState(null);
+const [ocupado, setOcupado] = useState(false);
+const [f, setF] = useState({});
+const [cot, setCot] = useState(null);
+const esOta = /booking|expedia|airbnb/i.test(b.canal || "");
+useEffect(() => {
+if (!abierto || viva) return;
+fetch(`${API_BASE_URL}/api/areca-edicion/${b.areca_id}`).then((r) => r.json()).then((d) => {
+if (d.reserva) { setViva(d.reserva); setF({ checkIn: d.reserva.llegada, checkOut: d.reserva.salida, adultos: d.reserva.adultos, ninos: (d.reserva.ninos || []).join(", "),
+nombre: d.reserva.huesped.nombre, apellido: d.reserva.huesped.apellido, email: d.reserva.huesped.email, telefono: d.reserva.huesped.telefono, a: "", monto: "", cuentaId: "", descripcion: "", confirmar: "" }); }
+else setMsg({ ok: false, t: d.error || "No se pudo leer la reserva en Areca" });
+}).catch(() => setMsg({ ok: false, t: "No se pudo conectar con el servidor" }));
+fetch(`${API_BASE_URL}/api/areca-edicion/catalogo`).then((r) => r.json()).then((d) => setCuentas(d.cuentas || [])).catch(() => {});
+}, [abierto]);
+const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+const ninosLista = () => String(f.ninos || "").split(/[,\s]+/).filter(Boolean).map((x) => parseInt(x, 10)).filter((x) => !isNaN(x));
+async function enviar(ruta, cuerpo, okTxt) {
+setOcupado(true); setMsg(null);
+try {
+const r = await fetch(`${API_BASE_URL}/api/areca-edicion/${b.areca_id}/${ruta}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+const d = await r.json();
+if (d.ok) { setMsg({ ok: true, t: okTxt }); if (d.reserva) setViva({ ...viva, ...d.reserva }); setCot(null); onCambio && onCambio(); }
+else setMsg({ ok: false, t: d.error || "No se pudo guardar" });
+} catch (_) { setMsg({ ok: false, t: "No se pudo conectar con el servidor" }); }
+setOcupado(false);
+}
+async function cotizar() {
+setOcupado(true); setMsg(null); setCot(null);
+try {
+const r = await fetch(`${API_BASE_URL}/api/areca-edicion/${b.areca_id}/cotizar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ checkIn: f.checkIn, checkOut: f.checkOut, adultos: f.adultos, ninos: ninosLista() }) });
+const d = await r.json();
+if (d.ok) setCot(d.cotizacion); else setMsg({ ok: false, t: d.error || "No se pudo cotizar" });
+} catch (_) { setMsg({ ok: false, t: "No se pudo conectar con el servidor" }); }
+setOcupado(false);
+}
+const inp = { background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "7px 9px", fontSize: 13, width: "100%" };
+const lbl = { fontSize: 11, color: T.ivoryMuted, display: "block" };
+const btn = (prim, peligro) => ({ background: prim ? (peligro ? "#A83E32" : T.gold) : "transparent", color: prim ? (peligro ? "#fff" : T.bg) : T.ivory, border: `1px solid ${prim ? (peligro ? "#A83E32" : T.gold) : T.cardBorder}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: ocupado ? "wait" : "pointer", opacity: ocupado ? 0.7 : 1 });
+const PEST = [["fechas", "📅 Fechas y personas"], ["huesped", "👤 Huésped"], ["domo", "🔁 Cambiar domo"], ["pago", "💵 Registrar pago"], ["cancelar", "🗑️ Cancelar reserva"]];
+const montoCot = cot && (cot.totalPrice ?? cot.newTotalPrice ?? cot.total ?? (cot.booking && cot.booking.totalPrice));
+const difCot = cot && (cot.difference ?? cot.priceDifference ?? cot.delta);
+return (
+<div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, background: T.bg, marginTop: 12 }}>
+<div style={{ fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, marginBottom: 8, textTransform: "uppercase" }}>Editar o cancelar (se guarda en Areca)</div>
+<div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+{PEST.map(([k, n]) => <button key={k} onClick={() => { setAbierto(abierto === k ? "" : k); setMsg(null); setCot(null); }} style={{ background: abierto === k ? (k === "cancelar" ? "#A83E32" : T.gold) : "transparent", color: abierto === k ? (k === "cancelar" ? "#fff" : T.bg) : (k === "cancelar" ? "#D98A7D" : T.ivory), border: `1px solid ${abierto === k ? "transparent" : k === "cancelar" ? "#D98A7D" : T.cardBorder}`, borderRadius: 14, padding: "5px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{n}</button>)}
+</div>
+{abierto && !viva && !msg && <div style={{ fontSize: 12.5, color: T.ivoryMuted, marginTop: 10 }}>Leyendo la reserva en Areca…</div>}
+{abierto && viva && <div style={{ marginTop: 12 }}>
+{esOta && (abierto === "fechas" || abierto === "cancelar" || abierto === "domo") && <div style={{ fontSize: 11.5, color: T.amber, marginBottom: 8 }}>
+⚠️ Es una reserva de {b.canal}. Los cambios de fechas y las cancelaciones de reservas de OTA normalmente los hace el huésped o el canal (extranet). Areca puede rechazarlos o no avisar al canal: revisa también el extranet.</div>}
+
+{abierto === "fechas" && <div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8 }}>
+<label style={lbl}>Llegada<input type="date" style={inp} value={f.checkIn || ""} onChange={set("checkIn")} /></label>
+<label style={lbl}>Salida<input type="date" style={inp} value={f.checkOut || ""} onChange={set("checkOut")} /></label>
+<label style={lbl}>Adultos<input type="number" min="1" max="10" style={inp} value={f.adultos || ""} onChange={set("adultos")} /></label>
+<label style={lbl}>Edades de niños (ej. 2, 7)<input style={inp} value={f.ninos || ""} onChange={set("ninos")} placeholder="sin niños" /></label>
+</div>
+{cot && <div style={{ fontSize: 12.5, marginTop: 8, color: T.ivory }}>💲 Areca calcula: {montoCot != null ? <b>{b.moneda || "USD"} {Number(montoCot).toFixed(2)}</b> : "ver detalle"}{difCot != null ? ` (diferencia ${Number(difCot) >= 0 ? "+" : ""}${Number(difCot).toFixed(2)})` : ""}
+{montoCot == null && <pre style={{ fontSize: 10.5, color: T.ivoryMuted, whiteSpace: "pre-wrap" }}>{JSON.stringify(cot).slice(0, 400)}</pre>}</div>}
+<div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+<button style={btn(false)} disabled={ocupado} onClick={cotizar}>Ver precio nuevo</button>
+<button style={btn(true)} disabled={ocupado} onClick={() => enviar("cambiar", { checkIn: f.checkIn, checkOut: f.checkOut, adultos: f.adultos, ninos: ninosLista() }, "✓ Fechas y personas actualizadas en Areca. La app se actualiza en unos segundos.")}>Guardar en Areca</button>
+</div></div>}
+
+{abierto === "huesped" && <div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
+<label style={lbl}>Nombre<input style={inp} value={f.nombre || ""} onChange={set("nombre")} /></label>
+<label style={lbl}>Apellido<input style={inp} value={f.apellido || ""} onChange={set("apellido")} /></label>
+<label style={lbl}>Correo<input type="email" style={inp} value={f.email || ""} onChange={set("email")} /></label>
+<label style={lbl}>Teléfono / WhatsApp<input style={inp} value={f.telefono || ""} onChange={set("telefono")} placeholder="+51 9..." /></label>
+</div>
+<div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado} onClick={() => enviar("huesped", { nombre: f.nombre, apellido: f.apellido, email: f.email, telefono: f.telefono }, "✓ Datos del huésped guardados en Areca.")}>Guardar en Areca</button></div>
+</div>}
+
+{abierto === "domo" && <div>
+<div style={{ fontSize: 12.5, marginBottom: 8 }}>Mover a los huéspedes del <b>{dm}</b> a:</div>
+<div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+{(libres || []).filter((x) => x !== dm).map((x) => <button key={x} onClick={() => setF({ ...f, a: x })} style={{ ...btn(f.a === x), padding: "6px 12px" }}>{x}</button>)}
+{!(libres || []).filter((x) => x !== dm).length && <span style={{ fontSize: 12.5, color: T.ivoryMuted }}>No hay domos libres en esas fechas.</span>}
+</div>
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>Solo salen los domos libres en todas las noches de la estadía. El precio no cambia.</div>
+<div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado || !f.a} onClick={() => enviar("mover", { de: dm, a: f.a }, `✓ Movido de ${dm} a ${f.a} en Areca.`)}>Mover en Areca</button></div>
+</div>}
+
+{abierto === "pago" && <div>
+<div style={{ fontSize: 12.5, marginBottom: 8 }}>Saldo actual: <b style={{ color: (viva.saldo || 0) > 0.5 ? "#E0574A" : T.green }}>{viva.moneda || "USD"} {Number(viva.saldo || 0).toFixed(2)}</b></div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
+<label style={lbl}>Monto ({viva.moneda || "USD"})<input type="number" step="0.01" min="0" style={inp} value={f.monto} onChange={set("monto")} placeholder={Number(viva.saldo || 0).toFixed(2)} /></label>
+<label style={lbl}>Entró a la cuenta<select style={inp} value={f.cuentaId} onChange={set("cuentaId")}><option value="">Elegir…</option>{cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+<label style={lbl}>Detalle (opcional)<input style={inp} value={f.descripcion} onChange={set("descripcion")} placeholder="Ej. Yape, efectivo, n.º operación" /></label>
+</div>
+<div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado || !(Number(f.monto) > 0) || !f.cuentaId} onClick={() => enviar("pago", { monto: f.monto, cuentaId: f.cuentaId, descripcion: f.descripcion }, "✓ Pago registrado en Areca.")}>Registrar en Areca</button></div>
+</div>}
+
+{abierto === "cancelar" && <div>
+<div style={{ fontSize: 12.5 }}>Se cancelará la reserva de <b>{b.huesped}</b> ({(b.domos || []).join(", ")}, {b.llegada} → {b.salida}) <b>en Areca</b>, que libera los domos en todos los canales. Esto no devuelve pagos: los reembolsos se hacen aparte.</div>
+<label style={{ ...lbl, marginTop: 8 }}>Para confirmar, escribe CANCELAR<input style={{ ...inp, maxWidth: 220 }} value={f.confirmar} onChange={set("confirmar")} /></label>
+<div style={{ marginTop: 10 }}><button style={btn(true, true)} disabled={ocupado || f.confirmar !== "CANCELAR"} onClick={() => enviar("cancelar", { confirmar: "CANCELAR" }, "✓ Reserva cancelada en Areca. Se quitará de la app en unos segundos.")}>Cancelar reserva en Areca</button></div>
+</div>}
+</div>}
+{msg && <div style={{ fontSize: 12.5, marginTop: 10, color: msg.ok ? T.green : "#D98A7D" }}>{msg.t}</div>}
+</div>
+);
+}
+
 // Ficha del huésped al hacer clic en el calendario (estilo ficha de Areca + acciones de la app), 18 dic
-function AccionesHuesped({ b, dm, hoy, fc, onCerrar }) {
+function AccionesHuesped({ b, dm, hoy, fc, onCerrar, libres, onCambio }) {
 const c = calCanal(b.canal);
 const porDomo = b.por_domo || {};
 const domos = (b.domos && b.domos.length ? b.domos : [dm]);
@@ -381,15 +493,8 @@ background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomen
 {b.notas_internas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", color: T.ivoryMuted }}>{b.notas_internas}</div>}
 </div>}
 
-{/* Editar o eliminar: se hace en Areca (es el sistema principal; si se cambia solo en la app, la próxima sincronización lo revierte) */}
-<div style={{ ...caja, marginTop: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-<div style={{ ...titulo, marginBottom: 0, marginRight: "auto" }}>Editar o eliminar</div>
-<a href="https://app.arecabooking.com/login?alias=miski-samay-domo" target="_blank" onClick={() => { try { navigator.clipboard.writeText(b.huesped || b.codigo); } catch (_) {} }}
-style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, textDecoration: "none", fontWeight: 700 }}>✏️ Editar en Areca</a>
-<a href="https://app.arecabooking.com/login?alias=miski-samay-domo" target="_blank" onClick={() => { try { navigator.clipboard.writeText(b.huesped || b.codigo); } catch (_) {} }}
-style={{ border: "1px solid #D98A7D", color: "#D98A7D", borderRadius: 8, padding: "7px 12px", fontSize: 12.5, textDecoration: "none", fontWeight: 700 }}>🗑️ Cancelar / archivar en Areca</a>
-<div style={{ width: "100%", fontSize: 11, color: T.ivoryMuted }}>Abre Areca y copia el nombre del huésped para buscarlo. Lo que cambies allí (fechas, domo, precio, huéspedes, cancelación) llega solo a la app en la próxima sincronización.</div>
-</div>
+{/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
+<EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />
 
 {/* Desglose por habitación */}
 <div style={{ ...caja, marginTop: 12, padding: 0, overflowX: "auto" }}>
@@ -417,13 +522,15 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" })
 const [inicio, setInicio] = useState(calSumar(hoy, -1));
 const [datos, setDatos] = useState(null);
 const [sel, setSel] = useState(null); // { b, dm }
+const [vuelta, setVuelta] = useState(0);
+const recargar = () => { setTimeout(() => setVuelta((v) => v + 1), 4000); setTimeout(() => setVuelta((v) => v + 1), 15000); };
 const DIAS = 21;
 useEffect(() => {
 const cargar = () => fetch(`${API_BASE_URL}/api/areca-panel/reservas?desde=${inicio}&hasta=${calSumar(inicio, DIAS - 1)}`).then((r) => r.json())
 .then((d) => setDatos(d.reservas ? d : { reservas: [], domos: [], error: d.error || "No se pudo cargar" }))
 .catch(() => setDatos({ reservas: [], domos: [], error: "No se pudo conectar con el servidor" }));
-setDatos(null); cargar(); const t = setInterval(cargar, 5 * 60000); return () => clearInterval(t);
-}, [inicio]);
+if (!vuelta) setDatos(null); cargar(); const t = setInterval(cargar, 5 * 60000); return () => clearInterval(t);
+}, [inicio, vuelta]);
 const dias = Array.from({ length: DIAS }, (_, i) => calSumar(inicio, i));
 const domos = datos && datos.domos && datos.domos.length ? datos.domos : ["D1", "D2", "D3", "D4", "D5", "D6"];
 const activas = datos ? datos.reservas.filter((b) => !b.cancelada) : [];
@@ -459,7 +566,9 @@ return <td key={d} onClick={() => b && setSel({ b, dm })} style={{ padding: 1.5,
 {CAL_CANALES.map((c) => <span key={c.k} style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 8px", fontSize: 10, fontWeight: 700 }}>{c.n}</span>)}
 <a href="analisis.html?ver=calendario" style={{ marginLeft: "auto", color: T.ivoryMuted, fontSize: 11.5 }}>Haz clic en un huésped para abrir check-in, consumos o check-out · Ver más fechas</a>
 </div>
-{sel && <AccionesHuesped b={sel.b} dm={sel.dm} hoy={hoy} fc={fc} onCerrar={() => setSel(null)} />}
+{sel && <AccionesHuesped b={sel.b} dm={sel.dm} hoy={hoy} fc={fc} onCerrar={() => setSel(null)}
+libres={domos.filter((x) => !activas.some((o) => o.areca_id !== sel.b.areca_id && (o.domos || []).includes(x) && o.llegada < sel.b.salida && o.salida > sel.b.llegada))}
+onCambio={recargar} />}
 </div>
 );
 }
