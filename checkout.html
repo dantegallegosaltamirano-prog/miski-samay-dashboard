@@ -2242,6 +2242,8 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
       const data = await resp.json();
       if (data.error) throw new Error(data.error);
       setResultadoOk({ domos: folioCombo.domos, pagos, comprobantes: data.comprobantes || [] });
+      // Avisa a la ficha del Dashboard (check-out dentro de la ficha) para marcarlo en verde
+      try { if (window.parent !== window) window.parent.postMessage({ tipo: "miski-checkout-ok" }, "*"); } catch (_) {}
     } catch (err) {
       setErrorEnvio(err.message);
     } finally {
@@ -2934,6 +2936,8 @@ function CheckoutPantalla() {
       const data = await resp.json();
       if (data.error) throw new Error(data.error);
       setResultadoOk({ nombre: reservaSel.nombre_completo, codigo: reservaSel.codigo, pagos, comprobantes: data.comprobantes || [] });
+      // Avisa a la ficha del Dashboard (check-out dentro de la ficha) para marcarlo en verde
+      try { if (window.parent !== window) window.parent.postMessage({ tipo: "miski-checkout-ok" }, "*"); } catch (_) {}
     } catch (err) {
       setErrorEnvio(err.message);
     } finally {
