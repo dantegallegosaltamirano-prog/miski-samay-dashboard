@@ -645,7 +645,7 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 </div>}
 
 {/* Detalles + Pagos/Nota */}
-<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
+<div style={{ display: "grid", gridTemplateColumns: panel ? "minmax(0, 1fr)" : "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
 <div style={caja}>
 <div style={titulo}>Detalles de la estancia</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px 10px" }}>
@@ -676,7 +676,8 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 {b.email ? <a href={`mailto:${b.email}`} style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "6px 10px", fontSize: 12.5, textDecoration: "none" }}>✉️ {b.email.length > 28 ? b.email.slice(0, 26) + "…" : b.email}</a> : null}
 </div>
 </div>
-<div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+{/* Con Consumos o Check-out abiertos solo quedan los detalles de la estancia (18 dic) */}
+{!panel && <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
 <div style={caja}>
 <div style={titulo}>Pagos</div>
 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Total de la reserva</span><b style={{ fontSize: 16 }}>{b.total != null ? dinero(b.total) : "—"}</b></div>
@@ -692,10 +693,10 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 : <div style={{ fontSize: 12.5, color: T.amber }}>Pendiente de enviar</div>}
 <a href="reservas.html" style={{ display: "inline-block", marginTop: 6, color: T.gold, fontSize: 12.5 }}>{b.confirmacion_enviada_en ? "Reenviar" : "✉️ Enviar confirmación"}</a>
 </div>
-</div>
+</div>}
 </div>
 
-{(b.notas || b.notas_internas) && <div style={{ ...caja, marginTop: 12 }}>
+{!panel && (b.notas || b.notas_internas) && <div style={{ ...caja, marginTop: 12 }}>
 <div style={titulo}>Nota</div>
 {b.notas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", marginBottom: b.notas_internas ? 8 : 0 }}><b>Del huésped:</b> {b.notas}</div>}
 {b.notas_internas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", color: T.ivoryMuted }}>{b.notas_internas}</div>}
@@ -705,7 +706,7 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 {panel === "out" && <div id="panel-out"><ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={id && estado === "check_in" ? `checkout.html?id=${id}` : null} /></div>}
 
 {/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
-<EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />
+{!panel && <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />}
 
 {/* Desglose por habitación */}
 <div style={{ ...caja, marginTop: 12, padding: 0, overflowX: "auto" }}>
