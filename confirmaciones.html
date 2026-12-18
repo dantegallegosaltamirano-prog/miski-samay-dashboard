@@ -65,7 +65,7 @@ return "directo";
 const TX = {
 es: {
 hola: "Hola", gracias: "Gracias por elegir Miski Samay Domo Boutique. Su reserva está confirmada.",
-lleg: "Llegada", sal: "Salida", noch: "Noches", nochesTxt: (n) => `${n} noche${n === 1 ? "" : "s"}`, titulo: "Confirmación de reserva", pdf: "Descargar PDF de la reserva", pdfWa: "Su confirmación con todos los detalles (PDF):", domo: "Domo", hues: "Huéspedes",
+canalLbl: "Canal", arecaLbl: "Código Areca", nroLbl: "N.º de reserva", lleg: "Llegada", sal: "Salida", noch: "Noches", nochesTxt: (n) => `${n} noche${n === 1 ? "" : "s"}`, titulo: "Confirmación de reserva", pdf: "Descargar PDF de la reserva", pdfWa: "Su confirmación con todos los detalles (PDF):", domo: "Domo", hues: "Huéspedes",
 tot: "Total", pag: "Pagado", sald: "Saldo", ci: (h) => `Check-in desde las ${h}.`, co: (h) => `Check-out hasta las ${h}.`,
 ubi: "Yanahuara, Urubamba, km 68 de la carretera Cusco–Urubamba–Ollantaytambo.",
 dud: (wa, mail) => `¿Dudas o su hora de llegada? Escríbanos${wa ? ` por WhatsApp al ${wa}` : " por WhatsApp"} o a ${mail}.`,
@@ -91,7 +91,7 @@ agencia: "El hospedaje lo factura la agencia. En el hotel solo se pagan consumos
 },
 en: {
 hola: "Hello", gracias: "Thank you for choosing Miski Samay Domo Boutique. Your reservation is confirmed.",
-lleg: "Check-in", sal: "Check-out", noch: "Nights", nochesTxt: (n) => `${n} night${n === 1 ? "" : "s"}`, titulo: "Reservation confirmation", pdf: "Download reservation PDF", pdfWa: "Your confirmation with all the details (PDF):", domo: "Dome", hues: "Guests",
+canalLbl: "Channel", arecaLbl: "Areca code", nroLbl: "Reservation no.", lleg: "Check-in", sal: "Check-out", noch: "Nights", nochesTxt: (n) => `${n} night${n === 1 ? "" : "s"}`, titulo: "Reservation confirmation", pdf: "Download reservation PDF", pdfWa: "Your confirmation with all the details (PDF):", domo: "Dome", hues: "Guests",
 tot: "Total", pag: "Paid", sald: "Balance", ci: (h) => `Check-in from ${h}.`, co: (h) => `Check-out until ${h}.`,
 ubi: "Yanahuara, Urubamba, km 68 of the Cusco–Urubamba–Ollantaytambo road.",
 dud: (wa, mail) => `Questions or arrival time? Message us${wa ? ` on WhatsApp at ${wa}` : " on WhatsApp"} or write to ${mail}.`,
@@ -128,8 +128,13 @@ return Math.max(0, Math.round((new Date(String(b).slice(0, 10)) - new Date(Strin
 function num(v) { return v === null || v === undefined || v === "" ? null : Number(v); }
 function dinero(mon, v) { return `${mon === "PEN" ? "S/" : (mon || "USD")} ${Number(v).toFixed(2)}`; }
 function primerNombre(n) { return String(n || "").trim().split(/\s+/)[0] || ""; }
-function refDe(r) {
-if (r.areca_referencia) return String(r.areca_referencia);
+// N.º de reserva DEL CANAL (Booking, Expedia, Airbnb...); para web directa
+// y Google es el de Areca. El código Areca se muestra aparte (para mapear).
+function refArecaDe(r) { return r.areca_referencia ? String(r.areca_referencia) : ""; }
+function refDe(r, canal) {
+const k = canal || canalKey(r.areca_canal || r.canal_origen);
+if (r.areca_ref_canal && !["directo", "google"].includes(k)) return String(r.areca_ref_canal);
+if (r.areca_referencia && ["directo", "google"].includes(k)) return String(r.areca_referencia);
 if (r.aloha_codigo) return String(r.aloha_codigo);
 const b = String(r.booking_id_externo || "").replace(/^(areca|aloha):/i, "");
 // Los ids internos largos (iCal/UUID) no sirven como número de reserva
@@ -143,6 +148,7 @@ return n;
 function escapar(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
 function datosMensaje(r, canal, lang, ref) {
+const refAreca = refArecaDe(r);
 const t = TX[lang];
 const mon = r.areca_moneda || r.aloha_moneda || "USD";
 const total = num(r.areca_total) ?? num(r.aloha_total);
@@ -154,7 +160,7 @@ const hues = [adultos ? t.adultos(adultos) : null, ninos ? t.ninos(ninos) : null
 const domo = r.domo_codigo ? `${lang === "en" ? "Dome" : "Domo"} ${String(r.domo_codigo).replace(/\D/g, "") || r.domo_codigo}` : null;
 const montos = canal !== "agencia" && total != null;
 return { t, mon, total, pagado: pagado ?? 0, saldo: saldo ?? (total != null ? total - (pagado || 0) : null), hues, domo, montos,
-lbl: t.lbl[canal], ref, llegada: fechaTexto(r.fecha_llegada, lang), salida: fechaTexto(r.fecha_salida, lang), n: noches(r.fecha_llegada, r.fecha_salida),
+lbl: t.lbl[canal], ref, refAreca: refAreca && refAreca !== ref ? refAreca : "", llegada: fechaTexto(r.fecha_llegada, lang), salida: fechaTexto(r.fecha_salida, lang), n: noches(r.fecha_llegada, r.fecha_salida),
 lang, nombre: primerNombre(r.huesped), pol: t.pol[canal], pago: t.pago[canal], canalNombre: CANALES.find((c) => c.k === canal).n };
 }
 
@@ -163,7 +169,7 @@ const t = m.t;
 return {
 lang: m.lang, canalNombre: m.canalNombre, lbl: m.lbl, ref: m.ref,
 saludo: `${t.hola} ${m.nombre}, ${t.gracias.charAt(0).toLowerCase()}${t.gracias.slice(1)}`,
-filas: [[t.lleg, m.llegada], [t.sal, m.salida], [t.noch, String(m.n)], [t.domo, m.domo], [t.hues, m.hues]].filter((f) => f[1]),
+filas: [[t.canalLbl, m.canalNombre], [t.arecaLbl, m.refAreca], [t.lleg, m.llegada], [t.sal, m.salida], [t.noch, String(m.n)], [t.domo, m.domo], [t.hues, m.hues]].filter((f) => f[1]),
 montos: m.montos ? [[t.tot, dinero(m.mon, m.total)], [t.pag, dinero(m.mon, m.pagado)], [t.sald, dinero(m.mon, m.saldo)]] : [],
 pago: m.pago, pol: m.pol,
 horario: t.ci(HOTEL.checkIn) + (HOTEL.checkOut ? " " + t.co(HOTEL.checkOut) : ""),
@@ -178,7 +184,9 @@ const lineas = [
 `${t.hola} ${m.nombre} 🌿`,
 t.gracias,
 "",
-`${m.lbl}: ${m.ref} (${m.canalNombre})`,
+`${t.canalLbl}: ${m.canalNombre}`,
+`${m.lbl}: ${m.ref || "—"}`,
+m.refAreca ? `${t.arecaLbl}: ${m.refAreca}` : null,
 `${t.lleg}: ${m.llegada}`,
 `${t.sal}: ${m.salida} · ${t.nochesTxt(m.n)}`,
 [m.domo, m.hues].filter(Boolean).join(" · "),
@@ -210,6 +218,7 @@ const canalReserva = canalKey(r.areca_canal || r.canal_origen);
 const [canal, setCanal] = useState(canalReserva);
 const [lang, setLang] = useState("es");
 const [ref, setRef] = useState(refDe(r));
+useEffect(() => { setRef(refDe(r, canal)); }, [canal]);
 const [tel, setTel] = useState(r.huesped_celular || "");
 const [para, setPara] = useState(r.huesped_email || "");
 const m = useMemo(() => datosMensaje(r, canal, lang, ref), [r, canal, lang, ref]);
@@ -282,8 +291,10 @@ return (
 </div>
 
 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginTop: 14 }}>
-<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>N.º de reserva
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>N.º de reserva ({CANALES.find((c) => c.k === canal).n})
 <input style={{ ...inputStyle, marginTop: 4 }} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Ej. 5123456789" /></label>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Código Areca
+<input style={{ ...inputStyle, marginTop: 4, color: T.ivoryMuted }} value={refArecaDe(r) || "—"} readOnly /></label>
 <label style={{ fontSize: 11.5, color: T.ivoryMuted }}>WhatsApp del huésped
 <input style={{ ...inputStyle, marginTop: 4 }} value={tel} onChange={(e) => setTel(e.target.value)} placeholder="+1 555 123 4567" /></label>
 <label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Correo del huésped
@@ -344,7 +355,7 @@ const canal = CANALES.find((c) => c.k === canalKey(r.areca_canal || r.canal_orig
 return (
 <div key={r.id} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 14 }}>
 <div style={{ fontSize: 14.5, fontWeight: 600 }}>{r.huesped || "Sin nombre"}</div>
-<div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}>{canal} · {refDe(r) || "sin n.º"}{r.domo_codigo ? ` · ${r.domo_codigo}` : ""}</div>
+<div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}>{canal} · {refDe(r) || "sin n.º"}{refArecaDe(r) && refArecaDe(r) !== refDe(r) ? ` · Areca ${refArecaDe(r)}` : ""}{r.domo_codigo ? ` · ${r.domo_codigo}` : ""}</div>
 <div style={{ fontSize: 12.5, marginTop: 6 }}>{fechaTexto(r.fecha_llegada, "es")} → {fechaTexto(r.fecha_salida, "es")}</div>
 <div style={{ fontSize: 11.5, marginTop: 6, color: r.confirmacion_enviada_en ? T.green : T.amber }}>
 {r.confirmacion_enviada_en ? `✓ Confirmación enviada (${r.confirmacion_canal_envio || ""}) el ${new Date(r.confirmacion_enviada_en).toLocaleDateString("es-PE")}` : "Sin confirmación enviada"}
