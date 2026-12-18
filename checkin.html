@@ -218,7 +218,10 @@ if (reserva.canal !== "Directo") { if (collectOta) setModalidadCobro((v) => v ||
 const totalUsd = totalRef && monedaRef === "USD" ? Number(totalRef) : 0;
 // Booking.com: la tabla suma servicio 10 % (y en hotel collect impuesto 10 %) sobre la base, así que la base se saca del total.
 const divisor = reserva.canal === "Booking.com" ? (collectOta ? 1.1 : 1.2) : 1;
-setNoches(reserva.fechas.map((f) => ({ fecha: f, base: totalUsd > 0 ? (totalUsd / nN / divisor).toFixed(2) : "", impuesto: "", servicio: "",
+// Expedia (18 dic, Dante): el total de Areca es el NETO que paga Expedia al hotel;
+// la base es lo que pagó el huésped = neto + comisión (ej. 109.35 + 25.65 = 135).
+const brutoUsd = reserva.canal === "Expedia" && comisionOta != null && totalUsd > 0 ? totalUsd + comisionOta : totalUsd;
+setNoches(reserva.fechas.map((f) => ({ fecha: f, base: brutoUsd > 0 ? (brutoUsd / nN / divisor).toFixed(2) : "", impuesto: "", servicio: "",
 comision: comisionOta != null && reserva.canal !== "Booking.com" ? (comisionOta / nN).toFixed(2) : "" })));
 if (reserva.correo) setCorreo((v) => v || reserva.correo);
 if (reserva.celular) setCelular((v) => v || reserva.celular);
