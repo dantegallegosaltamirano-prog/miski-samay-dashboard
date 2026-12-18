@@ -739,7 +739,7 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 </div>}
 
 {panel === "cons" && <div id="panel-cons"><ConsumosFicha id={id} dm={domoSel} estado={estado} /></div>}
-{panel === "out" && <div id="panel-out">{id && (estado === "check_in" || outListo)
+{panel === "out" && <div id="panel-out">{id && estado !== "cancelada"
 ? <CheckoutEmbebido id={id} onListo={() => { setOutListo(true); onCambio && onCambio(); }} />
 : <ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={null} />}</div>}
 
