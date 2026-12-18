@@ -44,6 +44,7 @@ function navItems(sesion) {
 const core = [
 { icon: "▦", label: "Dashboard", active: true },
 { icon: "📒", label: "Reservas", href: "reservas.html" },
+{ icon: "📊", label: "Análisis Areca", href: "analisis.html" },
 { icon: "→", label: "Check-in", href: "llegadas.html" },
 { icon: "💬", label: "Diálogo con Huésped", href: "dialogo.html", badgeKey: "pedidosHuesped" },
 { icon: "🍽️", label: "Cargar consumos", href: "consumos.html" },
@@ -252,6 +253,34 @@ border: `1px solid ${T.cardBorder}`, background: "transparent", color: T.ivoryMu
 );
 }
 
+// Aviso de reservas nuevas de Areca (últimas 48 h), 18 dic
+function ReservasNuevas() {
+const [lista, setLista] = useState(null);
+useEffect(() => {
+const desde = new Date(Date.now() - 2 * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+const cargar = () => fetch(`${API_BASE_URL}/api/areca-panel/reservas?creadoDesde=${desde}`).then((r) => r.json())
+.then((d) => setLista((d.reservas || []).filter((b) => !b.cancelada && b.creado && Date.now() - new Date(b.creado) < 48 * 3600000).sort((a, b) => String(b.creado).localeCompare(String(a.creado)))))
+.catch(() => setLista([]));
+cargar(); const t = setInterval(cargar, 5 * 60000); return () => clearInterval(t);
+}, []);
+if (!lista || !lista.length) return null;
+const f = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
+return (
+<div style={{ background: "rgba(201,162,75,0.08)", border: "1px solid rgba(201,162,75,0.4)", borderRadius: 16, padding: 16, marginBottom: 24 }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+<div style={{ fontSize: 15, fontWeight: 600 }}>🆕 Reservas nuevas (últimas 48 h): {lista.length}</div>
+<div style={{ display: "flex", gap: 12, fontSize: 12.5 }}><a href="reservas.html" style={{ color: T.gold }}>✉️ Enviar confirmaciones</a><a href="analisis.html?ver=nuevas" style={{ color: T.ivoryMuted }}>Ver detalle</a></div>
+</div>
+{lista.slice(0, 6).map((b) => (
+<div key={b.areca_id} style={{ fontSize: 12.5, padding: "4px 0", color: T.ivory }}>
+<b>{b.huesped || "Sin nombre"}</b> <span style={{ color: T.ivoryMuted }}>· {b.canal || "—"} · {(b.domos || []).join(", ")} · {f(b.llegada)} → {f(b.salida)}{b.total != null ? ` · ${b.moneda || "USD"} ${Number(b.total).toFixed(2)}` : ""}</span>
+</div>
+))}
+{lista.length > 6 && <div style={{ fontSize: 12, color: T.ivoryMuted }}>y {lista.length - 6} más…</div>}
+</div>
+);
+}
+
 function DashboardRecepcion({ sesion, onLogout }) {
 const [kpis, setKpis] = useState(null);
 const [llegadas, setLlegadas] = useState([]);
@@ -434,6 +463,7 @@ Valle Sagrado
 ) : (
 <React.Fragment>
 
+<ReservasNuevas />
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 32 }}>
 <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Movimiento de huéspedes</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 12 }}>

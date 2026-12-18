@@ -111,7 +111,7 @@ correo: data.huesped_email || "", celular: data.huesped_celular || "", domo: dat
 alohaCodigo: data.aloha_codigo || null, alohaTotal: data.aloha_total, alohaPagado: data.aloha_pagado,
 alohaMoneda: data.aloha_moneda || null, alohaAdultos: data.aloha_adultos || null,
 // Areca (desde el 16 dic): canal, tarifa y pago de la reserva
-arecaReferencia: data.areca_referencia || null, arecaCanal: data.areca_canal || null, arecaTarifa: data.areca_tarifa || null,
+arecaReferencia: data.areca_referencia || null, arecaCanal: data.areca_canal || null, arecaTarifa: data.areca_tarifa || null, arecaNotas: data.areca_notas_huesped || null,
 arecaTotal: data.areca_total, arecaPagado: data.areca_pagado, arecaSaldo: data.areca_saldo,
 arecaMoneda: data.areca_moneda || null, arecaAdultos: data.areca_adultos || null, arecaNinos: data.areca_ninos || null,
 etiquetaFechas: `${fechas.length} noche(s)`,
@@ -541,6 +541,8 @@ return (
 <span style={{ color: T.ivoryMuted }}>Pago</span><span><b style={{ color: estadoPago.color }}>{estadoPago.txt}</b>{pagado != null ? ` · Pagado ${mon} ${pagado.toFixed(2)}` : ""}{saldo != null ? ` · Saldo ${mon} ${saldo.toFixed(2)}` : ""}</span>
 {(reserva.arecaAdultos || reserva.arecaNinos) ? (<><span style={{ color: T.ivoryMuted }}>Huéspedes</span><span>{reserva.arecaAdultos || 0} adulto(s){reserva.arecaNinos ? ` · ${reserva.arecaNinos} niño(s)` : ""}</span></>) : null}
 </div>
+{reserva.arecaNotas && <div style={{ marginTop: 8, background: "rgba(201,162,75,0.10)", border: "1px solid rgba(201,162,75,0.35)", borderRadius: 6, padding: "8px 10px" }}>
+<div style={{ fontWeight: 600, marginBottom: 3 }}>📝 Notas del huésped</div><div style={{ whiteSpace: "pre-wrap" }}>{reserva.arecaNotas}</div></div>}
 </div>
 );
 })()}

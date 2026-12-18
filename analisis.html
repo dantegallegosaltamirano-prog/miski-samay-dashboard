@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Miski Samay — Análisis Areca</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
+button:focus-visible, select:focus { outline: 2px solid #C9A24B; outline-offset: 1px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+// =====================================================================
+// ANÁLISIS ARECA (18 dic, pedido de Dante: "arma todo lo que nos sirve")
+// Todo sale de las reservas que la app ya lee de Areca
+// (GET /api/areca-panel/reservas). Pestañas:
+//   Ventas por canal · Saldos por cobrar · Calendario por domo ·
+//   Cancelaciones · Reservas nuevas
+// =====================================================================
+const { useState, useEffect, useMemo } = React;
+const T = {
+bg: "#0E0D0F", card: "#1C1A20", cardBorder: "#2A2730",
+gold: "#C9A24B", ivory: "#EFEAE1", ivoryMuted: "#9B968E",
+green: "#6B8F71", red: "#A83E32", amber: "#B8873B", salmon: "#D98A7D",
+};
+const API_BASE_URL = "https://miski-samay-backend-production.up.railway.app";
+const CANALES = [
+{ k: "directo", n: "Web directa", bg: "#2EC4B6", fg: "#06302C" },
+{ k: "booking", n: "Booking.com", bg: "#003580", fg: "#FFFFFF" },
+{ k: "expedia", n: "Expedia", bg: "#FFC72C", fg: "#191E3B" },
+{ k: "airbnb", n: "Airbnb", bg: "#FF5A5F", fg: "#FFFFFF" },
+{ k: "hyperguest", n: "HyperGuest", bg: "#9BE07A", fg: "#173A0C" },
+{ k: "limatours", n: "Lima Tours", bg: "#D71920", fg: "#FFFFFF" },
+{ k: "agencia", n: "Otra agencia", bg: "#8A8F98", fg: "#FFFFFF" },
+{ k: "google", n: "Google", bg: "#4285F4", fg: "#FFFFFF" },
+];
+function canalKey(txt) {
+const t = String(txt || "").toLowerCase();
+if (t.includes("booking")) return "booking";
+if (t.includes("expedia")) return "expedia";
+if (t.includes("airbnb")) return "airbnb";
+if (t.includes("hyper")) return "hyperguest";
+if (t.includes("lima")) return "limatours";
+if (t.includes("agencia") || t.includes("agency")) return "agencia";
+if (t.includes("google")) return "google";
+return "directo";
+}
+const canalDe = (b) => CANALES.find((c) => c.k === canalKey(b.canal));
+const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"];
+function hoyLima() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }); }
+function sumarDias(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function diasEntre(a, b) { return Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 86400000); }
+function fechaCorta(iso) {
+if (!iso) return "—";
+return new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
+}
+function dinero(mon, v) { return `${mon === "PEN" ? "S/" : (mon || "USD")} ${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+function ultimoDia(anio, mes) { return new Date(Date.UTC(anio, mes, 0)).getUTCDate(); }
+function iniciales(n) { return String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase(); }
+
+function Chip({ activo, onClick, children }) {
+return <button onClick={onClick} style={{ background: activo ? T.gold : "transparent", color: activo ? T.bg : T.ivoryMuted, border: `1px solid ${activo ? T.gold : T.cardBorder}`, borderRadius: 16, padding: "6px 12px", fontSize: 12.5, fontWeight: activo ? 700 : 500, cursor: "pointer" }}>{children}</button>;
+}
+function EtiquetaCanal({ b }) {
+const c = canalDe(b);
+return <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "3px 10px", fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap", display: "inline-block" }}>{c.n}</span>;
+}
+function Tarjeta({ n, l, c }) {
+return <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "12px 14px", textAlign: "center" }}>
+<div style={{ fontSize: 20, fontWeight: 800, color: c || T.ivory }}>{n}</div><div style={{ fontSize: 11.5, color: T.ivoryMuted }}>{l}</div></div>;
+}
+const th = { textAlign: "left", padding: "9px 8px", fontSize: 11.5, color: T.ivoryMuted, fontWeight: 600, borderBottom: `1px solid ${T.cardBorder}`, whiteSpace: "nowrap" };
+const td = { padding: "9px 8px", fontSize: 12.5, borderBottom: `1px solid ${T.cardBorder}`, verticalAlign: "top" };
+const sel = { background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "8px 10px", fontSize: 13 };
+const caja = { background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflowX: "auto", marginTop: 14 };
+
+function useArecaDatos(query) {
+const [datos, setDatos] = useState(null);
+const [error, setError] = useState("");
+useEffect(() => {
+setDatos(null); setError("");
+fetch(`${API_BASE_URL}/api/areca-panel/reservas?${query}`).then((r) => r.json()).then((d) => {
+if (d.reservas) setDatos(d); else { setDatos({ reservas: [], domos: [] }); setError(d.error || "No se pudo cargar"); }
+}).catch(() => { setDatos({ reservas: [], domos: [] }); setError("No se pudo conectar con el servidor."); });
+}, [query]);
+return [datos, error];
+}
+function Cargando({ datos, error }) {
+if (error) return <div style={{ color: T.salmon, marginTop: 14, fontSize: 13 }}>{error}</div>;
+if (!datos) return <div style={{ color: T.ivoryMuted, marginTop: 14, fontSize: 13 }}>Cargando datos de Areca...</div>;
+return null;
+}
+function SelectorMes({ anio, mes, setAnio, setMes }) {
+const hoy = hoyLima(); const anios = []; for (let a = Number(hoy.slice(0, 4)) - 1; a <= Number(hoy.slice(0, 4)) + 1; a++) anios.push(a);
+return <div style={{ display: "flex", gap: 8 }}>
+<select style={sel} value={anio} onChange={(e) => setAnio(Number(e.target.value))}>{anios.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+<select style={sel} value={mes} onChange={(e) => setMes(Number(e.target.value))}>{MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select>
+</div>;
+}
+
+// ---------- 1. Ventas por canal ----------
+function Ventas({ anio, mes }) {
+const ini = `${anio}-${String(mes).padStart(2, "0")}-01`;
+const dias = ultimoDia(anio, mes);
+const fin = `${anio}-${String(mes).padStart(2, "0")}-${String(dias).padStart(2, "0")}`;
+const finExcl = sumarDias(fin, 1);
+const [datos, error] = useArecaDatos(`desde=${ini}&hasta=${fin}`);
+const r = useMemo(() => {
+if (!datos) return null;
+const filas = {}; let tot = { reservas: 0, noches: 0, ingreso: 0, cobrado: 0, saldo: 0 }; const monedas = new Set();
+for (const b of datos.reservas) {
+if (b.cancelada || !b.llegada || !b.salida) continue;
+const nTot = Math.max(1, diasEntre(b.llegada, b.salida));
+const a = b.llegada > ini ? b.llegada : ini; const z = b.salida < finExcl ? b.salida : finExcl;
+const nMes = Math.max(0, diasEntre(a, z));
+if (!nMes) continue;
+const nDomos = Math.max(1, b.domos.length);
+const parte = nMes / nTot; // ingreso prorrateado a las noches de este mes
+const k = canalKey(b.canal);
+const f = filas[k] || (filas[k] = { k, reservas: 0, noches: 0, ingreso: 0, cobrado: 0, saldo: 0 });
+const ingreso = (b.total || 0) * parte, cobrado = (b.pagado || 0) * parte, saldo = (b.saldo || 0) * parte;
+f.reservas++; f.noches += nMes * nDomos; f.ingreso += ingreso; f.cobrado += cobrado; f.saldo += saldo;
+tot.reservas++; tot.noches += nMes * nDomos; tot.ingreso += ingreso; tot.cobrado += cobrado; tot.saldo += saldo;
+if (b.moneda) monedas.add(b.moneda);
+}
+const capacidad = Math.max(1, datos.domos.length || 6) * dias;
+return { filas: Object.values(filas).sort((x, y) => y.ingreso - x.ingreso), tot, capacidad, mon: monedas.size === 1 ? [...monedas][0] : "USD", mezcla: monedas.size > 1 };
+}, [datos]);
+if (!r) return <Cargando datos={datos} error={error} />;
+const { filas, tot, capacidad, mon } = r;
+return <div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginTop: 14 }}>
+<Tarjeta n={dinero(mon, tot.ingreso)} l="vendido en el mes" />
+<Tarjeta n={dinero(mon, tot.cobrado)} l="cobrado" c={T.green} />
+<Tarjeta n={dinero(mon, tot.saldo)} l="por cobrar" c={T.amber} />
+<Tarjeta n={`${Math.round((tot.noches / capacidad) * 100)} %`} l={`ocupación (${tot.noches} de ${capacidad} noches)`} c={T.gold} />
+<Tarjeta n={tot.noches ? dinero(mon, tot.ingreso / tot.noches) : "—"} l="tarifa promedio por noche" />
+</div>
+{r.mezcla && <div style={{ color: T.amber, fontSize: 12, marginTop: 8 }}>Hay reservas en más de una moneda; los totales las suman como si fueran USD.</div>}
+<div style={caja}><table style={{ width: "100%", borderCollapse: "collapse" }}>
+<thead><tr>{["Canal", "Reservas", "Noches", "% de noches", "Vendido", "Cobrado", "Por cobrar", "Tarifa prom."].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+<tbody>
+{filas.map((f) => <tr key={f.k}>
+<td style={td}><EtiquetaCanal b={{ canal: f.k }} /></td><td style={td}>{f.reservas}</td><td style={td}>{f.noches}</td>
+<td style={td}>{tot.noches ? Math.round((f.noches / tot.noches) * 100) : 0} %</td>
+<td style={td}>{dinero(mon, f.ingreso)}</td><td style={{ ...td, color: T.green }}>{dinero(mon, f.cobrado)}</td>
+<td style={{ ...td, color: f.saldo > 0.5 ? T.amber : T.ivoryMuted }}>{dinero(mon, f.saldo)}</td>
+<td style={td}>{f.noches ? dinero(mon, f.ingreso / f.noches) : "—"}</td></tr>)}
+{!filas.length && <tr><td style={{ ...td, color: T.ivoryMuted }} colSpan={8}>No hay estadías en este mes.</td></tr>}
+</tbody></table></div>
+<div style={{ color: T.ivoryMuted, fontSize: 11.5, marginTop: 8 }}>Cuenta las noches que caen dentro del mes. Si una estadía cruza dos meses, su monto se reparte según las noches de cada mes. Los montos son los de Areca: lo que paga el huésped, sin descontar la comisión del canal.</div>
+</div>;
+}
+
+// ---------- 2. Saldos por cobrar ----------
+function Saldos() {
+const hoy = hoyLima();
+const [datos, error] = useArecaDatos(`desde=${sumarDias(hoy, -3)}&hasta=${sumarDias(hoy, 540)}`);
+if (!datos || error) return <Cargando datos={datos} error={error} />;
+const lista = datos.reservas.filter((b) => !b.cancelada && (b.saldo || 0) > 0.5 && b.salida >= hoy).sort((a, b) => a.llegada.localeCompare(b.llegada));
+const mon = (lista[0] && lista[0].moneda) || "USD";
+const total = lista.reduce((s, b) => s + (b.saldo || 0), 0);
+const prox7 = lista.filter((b) => b.llegada <= sumarDias(hoy, 7));
+return <div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginTop: 14 }}>
+<Tarjeta n={dinero(mon, total)} l={`por cobrar (${lista.length} reservas)`} c={T.amber} />
+<Tarjeta n={dinero(mon, prox7.reduce((s, b) => s + (b.saldo || 0), 0))} l={`llegan en 7 días (${prox7.length})`} c={T.salmon} />
+</div>
+<div style={caja}><table style={{ width: "100%", borderCollapse: "collapse" }}>
+<thead><tr>{["Llegada", "Faltan", "Huésped", "Canal", "N.º reserva", "Domo", "Total", "Pagado", "Saldo"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+<tbody>{lista.map((b) => { const f = diasEntre(hoy, b.llegada); return <tr key={b.areca_id}>
+<td style={td}>{fechaCorta(b.llegada)}</td>
+<td style={{ ...td, color: f <= 0 ? T.salmon : f <= 7 ? T.amber : T.ivoryMuted, fontWeight: 700 }}>{f < 0 ? "en casa" : f === 0 ? "hoy" : `${f} días`}</td>
+<td style={td}><div style={{ fontWeight: 600 }}>{b.huesped || "Sin nombre"}</div><div style={{ fontSize: 11, color: T.ivoryMuted }}>{[b.telefono, b.email].filter(Boolean).join(" · ")}</div></td>
+<td style={td}><EtiquetaCanal b={b} /></td>
+<td style={td}>{b.referencia || "—"}<div style={{ fontSize: 10.5, color: T.ivoryMuted }}>Areca {b.codigo}</div></td>
+<td style={td}>{b.domos.join(", ") || "—"}</td>
+<td style={td}>{dinero(b.moneda, b.total)}</td><td style={td}>{dinero(b.moneda, b.pagado)}</td>
+<td style={{ ...td, color: T.amber, fontWeight: 700 }}>{dinero(b.moneda, b.saldo)}</td></tr>; })}
+{!lista.length && <tr><td style={{ ...td, color: T.ivoryMuted }} colSpan={9}>No hay saldos pendientes. 🎉</td></tr>}
+</tbody></table></div>
+<div style={{ color: T.ivoryMuted, fontSize: 11.5, marginTop: 8 }}>En Booking y Expedia el "saldo" suele ser lo que el huésped paga al llegar o lo que liquida el canal. Revisa la condición de pago de cada canal.</div>
+</div>;
+}
+
+// ---------- 3. Calendario por domo ----------
+function Calendario() {
+const hoy = hoyLima();
+const [inicio, setInicio] = useState(sumarDias(hoy, -1));
+const DIAS = 21;
+const fin = sumarDias(inicio, DIAS - 1);
+const [datos, error] = useArecaDatos(`desde=${inicio}&hasta=${fin}`);
+const dias = Array.from({ length: DIAS }, (_, i) => sumarDias(inicio, i));
+const nav = <div style={{ display: "flex", gap: 8, marginTop: 14, alignItems: "center", flexWrap: "wrap" }}>
+<Chip onClick={() => setInicio(sumarDias(inicio, -7))}>← 1 semana</Chip>
+<Chip activo={inicio === sumarDias(hoy, -1)} onClick={() => setInicio(sumarDias(hoy, -1))}>Hoy</Chip>
+<Chip onClick={() => setInicio(sumarDias(inicio, 7))}>1 semana →</Chip>
+<input type="date" value={inicio} onChange={(e) => e.target.value && setInicio(e.target.value)} style={sel} />
+</div>;
+if (!datos || error) return <div>{nav}<Cargando datos={datos} error={error} /></div>;
+const domos = datos.domos.length ? datos.domos : ["D1", "D2", "D3", "D4", "D5", "D6"];
+const activas = datos.reservas.filter((b) => !b.cancelada);
+const ocupado = (domo, dia) => activas.find((b) => b.domos.includes(domo) && b.llegada <= dia && b.salida > dia);
+const libres = dias.map((d) => domos.filter((dm) => !ocupado(dm, d)).length);
+const ancho = 46;
+return <div>{nav}
+<div style={caja}><table style={{ borderCollapse: "collapse", tableLayout: "fixed" }}>
+<thead><tr><th style={{ ...th, width: 60, position: "sticky", left: 0, background: T.card }}>Domo</th>
+{dias.map((d) => { const dt = new Date(d + "T12:00:00"); const fin = dt.getDay() === 0 || dt.getDay() === 6; return <th key={d} style={{ ...th, width: ancho, textAlign: "center", padding: "6px 2px", color: d === hoy ? T.gold : fin ? T.ivory : T.ivoryMuted, background: d === hoy ? "rgba(201,162,75,0.12)" : undefined }}>
+<div style={{ fontSize: 10 }}>{dt.toLocaleDateString("es-PE", { weekday: "short" })}</div><div>{dt.getDate()}</div></th>; })}</tr></thead>
+<tbody>{domos.map((dm) => <tr key={dm}>
+<td style={{ ...td, fontWeight: 700, position: "sticky", left: 0, background: T.card }}>{dm}</td>
+{dias.map((d) => { const b = ocupado(dm, d); const c = b && canalDe(b); const inicioB = b && (b.llegada === d || d === inicio);
+return <td key={d} title={b ? `${b.huesped || ""} · ${c.n} · ${fechaCorta(b.llegada)}–${fechaCorta(b.salida)}${(b.saldo || 0) > 0.5 ? " · saldo " + dinero(b.moneda, b.saldo) : ""}` : "Libre"}
+style={{ padding: 2, borderBottom: `1px solid ${T.cardBorder}`, height: 34 }}>
+{b ? <div style={{ background: c.bg, color: c.fg, height: 28, borderRadius: 6, fontSize: 10.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", whiteSpace: "nowrap" }}>{inicioB ? iniciales(b.huesped) : ""}</div>
+: <div style={{ height: 28, borderRadius: 6, border: `1px dashed ${T.cardBorder}` }} />}</td>; })}
+</tr>)}
+<tr><td style={{ ...td, color: T.ivoryMuted, fontSize: 11, position: "sticky", left: 0, background: T.card }}>Libres</td>
+{libres.map((n, i) => <td key={i} style={{ ...td, textAlign: "center", padding: "6px 2px", color: n === 0 ? T.salmon : n >= 4 ? T.green : T.ivory, fontWeight: 700 }}>{n}</td>)}</tr>
+</tbody></table></div>
+<div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>{CANALES.map((c) => <span key={c.k} style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "2px 8px", fontSize: 10.5, fontWeight: 700 }}>{c.n}</span>)}</div>
+<div style={{ color: T.ivoryMuted, fontSize: 11.5, marginTop: 8 }}>Pasa el mouse sobre una casilla para ver el huésped, las fechas y el saldo. Los bloqueos de mantenimiento de Areca no se muestran.</div>
+</div>;
+}
+
+// ---------- 4. Cancelaciones ----------
+function Cancelaciones({ anio, mes }) {
+const ini = `${anio}-${String(mes).padStart(2, "0")}-01`;
+const fin = `${anio}-${String(mes).padStart(2, "0")}-${String(ultimoDia(anio, mes)).padStart(2, "0")}`;
+const [datos, error] = useArecaDatos(`desde=${ini}&hasta=${fin}`);
+if (!datos || error) return <Cargando datos={datos} error={error} />;
+const delMes = datos.reservas.filter((b) => b.llegada >= ini && b.llegada <= fin);
+const canc = delMes.filter((b) => b.cancelada && b.estado !== "ARCHIVED");
+const arch = delMes.filter((b) => b.estado === "ARCHIVED");
+const activas = delMes.filter((b) => !b.cancelada);
+const mon = (canc[0] && canc[0].moneda) || "USD";
+const porCanal = {}; for (const b of canc) { const k = canalKey(b.canal); porCanal[k] = (porCanal[k] || 0) + 1; }
+const tasa = canc.length + activas.length ? Math.round((canc.length / (canc.length + activas.length)) * 100) : 0;
+return <div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginTop: 14 }}>
+<Tarjeta n={canc.length} l="cancelaciones (llegada en el mes)" c={T.salmon} />
+<Tarjeta n={dinero(mon, canc.reduce((s, b) => s + (b.total || 0), 0))} l="monto cancelado" c={T.salmon} />
+<Tarjeta n={`${tasa} %`} l="tasa de cancelación" />
+</div>
+<div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>{Object.entries(porCanal).map(([k, n]) => <span key={k} style={{ fontSize: 12, color: T.ivoryMuted }}><EtiquetaCanal b={{ canal: k }} /> {n}</span>)}</div>
+<div style={caja}><table style={{ width: "100%", borderCollapse: "collapse" }}>
+<thead><tr>{["Llegada", "Salida", "Huésped", "Canal", "N.º reserva", "Domo", "Monto", "Estado"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+<tbody>{[...canc, ...arch].map((b) => <tr key={b.areca_id}>
+<td style={td}>{fechaCorta(b.llegada)}</td><td style={td}>{fechaCorta(b.salida)}</td>
+<td style={td}>{b.huesped || "Sin nombre"}</td><td style={td}><EtiquetaCanal b={b} /></td>
+<td style={td}>{b.referencia || "—"}</td><td style={td}>{b.domos.join(", ") || "—"}</td>
+<td style={td}>{dinero(b.moneda, b.total)}</td>
+<td style={{ ...td, color: b.estado === "ARCHIVED" ? T.ivoryMuted : T.salmon }}>{b.estado === "ARCHIVED" ? "Archivada (prueba)" : "Cancelada"}</td></tr>)}
+{!canc.length && !arch.length && <tr><td style={{ ...td, color: T.ivoryMuted }} colSpan={8}>Sin cancelaciones en este mes.</td></tr>}
+</tbody></table></div>
+<div style={{ color: T.ivoryMuted, fontSize: 11.5, marginTop: 8 }}>Las archivadas en Areca (por ejemplo, las pruebas) se listan aparte y no cuentan en la tasa.</div>
+</div>;
+}
+
+// ---------- 5. Reservas nuevas ----------
+function Nuevas() {
+const hoy = hoyLima();
+const [dias, setDias] = useState(7);
+const [datos, error] = useArecaDatos(`creadoDesde=${sumarDias(hoy, -dias)}`);
+const filtro = <div style={{ display: "flex", gap: 6, marginTop: 14 }}>{[2, 7, 30].map((n) => <Chip key={n} activo={dias === n} onClick={() => setDias(n)}>Últimos {n} días</Chip>)}</div>;
+if (!datos || error) return <div>{filtro}<Cargando datos={datos} error={error} /></div>;
+const lista = datos.reservas.filter((b) => b.creado).sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+const activas = lista.filter((b) => !b.cancelada);
+const mon = (activas[0] && activas[0].moneda) || "USD";
+return <div>{filtro}
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginTop: 14 }}>
+<Tarjeta n={activas.length} l="reservas nuevas" c={T.gold} />
+<Tarjeta n={dinero(mon, activas.reduce((s, b) => s + (b.total || 0), 0))} l="vendido" c={T.green} />
+<Tarjeta n={activas.reduce((s, b) => s + Math.max(1, diasEntre(b.llegada, b.salida)) * Math.max(1, b.domos.length), 0)} l="noches" />
+</div>
+<div style={caja}><table style={{ width: "100%", borderCollapse: "collapse" }}>
+<thead><tr>{["Reservada", "Huésped", "Canal", "N.º reserva", "Domo", "Llegada", "Salida", "Total", "Notas del huésped", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
+<tbody>{lista.map((b) => <tr key={b.areca_id} style={{ opacity: b.cancelada ? 0.5 : 1 }}>
+<td style={td}>{new Date(b.creado).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+<td style={td}><div style={{ fontWeight: 600 }}>{b.huesped || "Sin nombre"}{b.cancelada ? " (cancelada)" : ""}</div><div style={{ fontSize: 11, color: T.ivoryMuted }}>{[b.telefono, b.email].filter(Boolean).join(" · ")}</div></td>
+<td style={td}><EtiquetaCanal b={b} /></td><td style={td}>{b.referencia || "—"}</td><td style={td}>{b.domos.join(", ") || "—"}</td>
+<td style={td}>{fechaCorta(b.llegada)}</td><td style={td}>{fechaCorta(b.salida)}</td><td style={td}>{dinero(b.moneda, b.total)}</td>
+<td style={{ ...td, maxWidth: 260, fontSize: 11.5, color: T.ivoryMuted }}>{b.notas || "—"}</td>
+<td style={td}>{!b.cancelada && <a href="reservas.html" style={{ color: T.gold, fontSize: 12, whiteSpace: "nowrap" }}>✉️ Confirmar</a>}</td></tr>)}
+{!lista.length && <tr><td style={{ ...td, color: T.ivoryMuted }} colSpan={10}>No entraron reservas en este período.</td></tr>}
+</tbody></table></div>
+</div>;
+}
+
+const PESTANAS = [
+{ k: "ventas", n: "💰 Ventas por canal" },
+{ k: "saldos", n: "🧾 Saldos por cobrar" },
+{ k: "calendario", n: "📅 Calendario por domo" },
+{ k: "nuevas", n: "🆕 Reservas nuevas" },
+{ k: "cancelaciones", n: "🚫 Cancelaciones" },
+];
+function Analisis() {
+const hoy = hoyLima();
+const inicial = (new URLSearchParams(location.search).get("ver")) || "ventas";
+const [tab, setTab] = useState(PESTANAS.some((p) => p.k === inicial) ? inicial : "ventas");
+const [anio, setAnio] = useState(Number(hoy.slice(0, 4)));
+const [mes, setMes] = useState(Number(hoy.slice(5, 7)));
+const conMes = tab === "ventas" || tab === "cancelaciones";
+return <div style={{ minHeight: "100vh", background: T.bg, color: T.ivory, padding: "24px 20px" }}>
+<div style={{ maxWidth: 1300, margin: "0 auto" }}>
+<div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+<div><div style={{ fontSize: 22, fontWeight: 800 }}>📊 Análisis Areca</div>
+<div style={{ color: T.ivoryMuted, fontSize: 12.5, marginTop: 2 }}>Datos en vivo de Areca (se actualizan cada 30 min y con cada aviso de Areca).</div></div>
+<a href="index.html" style={{ color: T.ivoryMuted, fontSize: 13, textDecoration: "none" }}>← Volver al panel</a>
+</div>
+<div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 16, alignItems: "center" }}>
+{PESTANAS.map((p) => <Chip key={p.k} activo={tab === p.k} onClick={() => setTab(p.k)}>{p.n}</Chip>)}
+{conMes && <div style={{ marginLeft: "auto" }}><SelectorMes anio={anio} mes={mes} setAnio={setAnio} setMes={setMes} /></div>}
+</div>
+{tab === "ventas" && <Ventas anio={anio} mes={mes} />}
+{tab === "saldos" && <Saldos />}
+{tab === "calendario" && <Calendario />}
+{tab === "nuevas" && <Nuevas />}
+{tab === "cancelaciones" && <Cancelaciones anio={anio} mes={mes} />}
+</div></div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<Analisis />);
+</script>
+</body>
+</html>
