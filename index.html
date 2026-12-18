@@ -271,6 +271,12 @@ const k = t.includes("booking") ? "booking" : t.includes("expedia") ? "expedia" 
 return CAL_CANALES.find((c) => c.k === k);
 }
 function calSumar(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+const TIPOS_DOC = [["", "Tipo…"], ["ID_CARD", "DNI / Cédula"], ["PASSPORT", "Pasaporte"], ["DRIVING_LICENSE", "Licencia"], ["OTHER", "Otro"]];
+function docTexto(h) {
+if (!h) return "";
+const t = (TIPOS_DOC.find((x) => x[0] === h.tipo) || [])[1] || h.tipo || "";
+return [h.doc ? `${t || "Doc."} ${h.doc}` : "", h.nac || ""].filter(Boolean).join(" · ");
+}
 // Panel de edición dentro de la ficha: cada cambio se envía a Areca (que lo pasa a los canales) y la app se actualiza sola
 function EdicionAreca({ b, dm, libres, onCambio }) {
 const [abierto, setAbierto] = useState("");
@@ -286,7 +292,7 @@ if (!abierto || viva) return;
 fetch(`${API_BASE_URL}/api/areca-edicion/${b.areca_id}`).then((r) => r.json()).then((d) => {
 if (d.reserva) { setViva(d.reserva); setF({ checkIn: d.reserva.llegada, checkOut: d.reserva.salida, adultos: d.reserva.adultos, ninos: (d.reserva.ninos || []).join(", "),
 acomp: (d.reserva.acompanantes || []).map((x) => ({ ...x })),
-nombre: d.reserva.huesped.nombre, apellido: d.reserva.huesped.apellido, email: d.reserva.huesped.email, telefono: d.reserva.huesped.telefono, a: "", monto: "", cuentaId: "", descripcion: "", confirmar: "" }); }
+nombre: d.reserva.huesped.nombre, apellido: d.reserva.huesped.apellido, documentoTipo: d.reserva.huesped.documentoTipo || "", documento: d.reserva.huesped.documento || "", nacionalidad: d.reserva.huesped.nacionalidad || "", fechaNacimiento: d.reserva.huesped.fechaNacimiento || "", email: d.reserva.huesped.email, telefono: d.reserva.huesped.telefono, a: "", monto: "", cuentaId: "", descripcion: "", confirmar: "" }); }
 else setMsg({ ok: false, t: d.error || "No se pudo leer la reserva en Areca" });
 }).catch(() => setMsg({ ok: false, t: "No se pudo conectar con el servidor" }));
 fetch(`${API_BASE_URL}/api/areca-edicion/catalogo`).then((r) => r.json()).then((d) => setCuentas(d.cuentas || [])).catch(() => {});
@@ -349,8 +355,12 @@ return (
 <label style={lbl}>Apellido<input style={inp} value={f.apellido || ""} onChange={set("apellido")} /></label>
 <label style={lbl}>Correo<input type="email" style={inp} value={f.email || ""} onChange={set("email")} /></label>
 <label style={lbl}>Teléfono / WhatsApp<input style={inp} value={f.telefono || ""} onChange={set("telefono")} placeholder="+51 9..." /></label>
+<label style={lbl}>Tipo de documento<select style={inp} value={f.documentoTipo || ""} onChange={set("documentoTipo")}>{TIPOS_DOC.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+<label style={lbl}>N.º de documento<input style={inp} value={f.documento || ""} onChange={set("documento")} /></label>
+<label style={lbl}>Nacionalidad (2 letras)<input style={inp} maxLength={2} value={f.nacionalidad || ""} onChange={set("nacionalidad")} placeholder="PE, US, BR…" /></label>
+<label style={lbl}>Fecha de nacimiento<input type="date" style={inp} value={f.fechaNacimiento || ""} onChange={set("fechaNacimiento")} /></label>
 </div>
-<div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado} onClick={() => enviar("huesped", { nombre: f.nombre, apellido: f.apellido, email: f.email, telefono: f.telefono }, "✓ Datos del huésped guardados en Areca.")}>Guardar en Areca</button></div>
+<div style={{ marginTop: 10 }}><button style={btn(true)} disabled={ocupado} onClick={() => enviar("huesped", { nombre: f.nombre, apellido: f.apellido, email: f.email, telefono: f.telefono, documentoTipo: f.documentoTipo, documento: f.documento, nacionalidad: f.nacionalidad, fechaNacimiento: f.fechaNacimiento }, "✓ Datos del huésped guardados en Areca.")}>Guardar en Areca</button></div>
 </div>}
 
 {abierto === "acomp" && <div>
@@ -361,14 +371,15 @@ return <div key={x.id || "n" + i} style={{ display: "grid", gridTemplateColumns:
 <label style={lbl}>Nombre<input style={inp} value={x.nombre} onChange={cambiar("nombre")} /></label>
 <label style={lbl}>Apellido<input style={inp} value={x.apellido} onChange={cambiar("apellido")} /></label>
 <label style={lbl}>Fecha de nacimiento{edad != null && edad >= 0 ? ` (${edad} años${edad < 18 ? ", niño" : ""})` : ""}<input type="date" style={inp} value={x.fechaNacimiento || ""} onChange={cambiar("fechaNacimiento")} /></label>
-<label style={lbl}>Documento<input style={inp} value={x.documento || ""} onChange={cambiar("documento")} placeholder="DNI / pasaporte" /></label>
-<label style={lbl}>País (2 letras)<input style={inp} maxLength={2} value={x.nacionalidad || ""} onChange={cambiar("nacionalidad")} placeholder="PE, US…" /></label>
+<label style={lbl}>Tipo de documento<select style={inp} value={x.documentoTipo || ""} onChange={cambiar("documentoTipo")}>{TIPOS_DOC.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+<label style={lbl}>N.º de documento<input style={inp} value={x.documento || ""} onChange={cambiar("documento")} /></label>
+<label style={lbl}>Nacionalidad (2 letras)<input style={inp} maxLength={2} value={x.nacionalidad || ""} onChange={cambiar("nacionalidad")} placeholder="PE, US…" /></label>
 <button title="Quitar" onClick={() => setF({ ...f, acomp: f.acomp.filter((_, j) => j !== i) })} style={{ ...btn(false), padding: "7px 0", color: "#D98A7D" }}>✕</button>
 </div>; })}
 {!(f.acomp || []).length && <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 8 }}>Sin acompañantes registrados.</div>}
 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-<button style={btn(false)} onClick={() => setF({ ...f, acomp: [...(f.acomp || []), { nombre: "", apellido: viva.huesped.apellido || "", fechaNacimiento: "", documento: "", nacionalidad: "" }] })}>+ Agregar acompañante</button>
-<button style={btn(true)} disabled={ocupado} onClick={() => enviar("acompanantes", { lista: (f.acomp || []).map((x) => ({ id: x.id, nombre: x.nombre, apellido: x.apellido, fechaNacimiento: x.fechaNacimiento, documento: x.documento, nacionalidad: x.nacionalidad })) }, "✓ Acompañantes guardados en Areca.")}>Guardar en Areca</button>
+<button style={btn(false)} onClick={() => setF({ ...f, acomp: [...(f.acomp || []), { nombre: "", apellido: viva.huesped.apellido || "", fechaNacimiento: "", documentoTipo: "", documento: "", nacionalidad: "" }] })}>+ Agregar acompañante</button>
+<button style={btn(true)} disabled={ocupado} onClick={() => enviar("acompanantes", { lista: (f.acomp || []).map((x) => ({ id: x.id, nombre: x.nombre, apellido: x.apellido, fechaNacimiento: x.fechaNacimiento, documentoTipo: x.documentoTipo, documento: x.documento, nacionalidad: x.nacionalidad })) }, "✓ Acompañantes guardados en Areca.")}>Guardar en Areca</button>
 </div>
 <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>Los nombres tipo "Jack Cunningham 2" los crea Areca como espacio libre: cámbialos por el nombre real. Si agregas un niño, actualiza también "Fechas y personas" con su edad, porque eso cambia el precio.</div>
 </div>}
@@ -442,6 +453,7 @@ return (
 <div>
 <div style={{ fontSize: 11, color: T.ivoryMuted, fontFamily: "monospace" }}>{b.referencia || "—"} · Areca {b.codigo}</div>
 <div style={{ fontSize: 21, fontWeight: 800, marginTop: 2 }}>{b.huesped || "Sin nombre"}</div>
+{docTexto((b.huespedes_lista || [])[0]) && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 1 }}>🪪 {docTexto(b.huespedes_lista[0])}</div>}
 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
 <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{c.n}</span>
 <span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>
@@ -473,10 +485,16 @@ background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomen
 <div><div style={etq}>Salida</div><div style={val}>{fl(b.salida)}</div></div>
 <div><div style={etq}>Noches</div><div style={val}>{noches}</div></div>
 <div><div style={etq}>Huéspedes</div><div style={val}>{b.adultos || 0} adulto(s){b.ninos ? ` · ${b.ninos} niño(s)` : ""}</div>
-{(b.acompanantes || []).length > 0 && <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 3 }}>+ {b.acompanantes.join(", ")}</div>}</div>
+</div>
 <div><div style={etq}>Tarifa</div><div style={val}>{b.tarifa || "—"}</div></div>
 <div><div style={etq}>Canal</div><div style={val}>{c.n}</div></div>
 </div>
+{(b.huespedes_lista || []).length > 1 && <React.Fragment>
+<div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
+<div style={etq}>Acompañantes</div>
+{b.huespedes_lista.slice(1).map((h, i) => <div key={i} style={{ marginTop: 5 }}><div style={{ fontSize: 13, fontWeight: 600 }}>{h.nombre}</div>
+<div style={{ fontSize: 11.5, color: docTexto(h) ? T.ivoryMuted : T.amber }}>{docTexto(h) || "Falta documento y nacionalidad"}{h.nacimiento ? ` · nac. ${h.nacimiento}` : ""}</div></div>)}
+</React.Fragment>}
 <div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
 <div style={etq}>Habitaciones</div>
 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
@@ -588,7 +606,7 @@ return <td key={d} onClick={() => b && setSel({ b, dm })} style={{ padding: 1.5,
 {CAL_CANALES.map((c) => <span key={c.k} style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 8px", fontSize: 10, fontWeight: 700 }}>{c.n}</span>)}
 <a href="analisis.html?ver=calendario" style={{ marginLeft: "auto", color: T.ivoryMuted, fontSize: 11.5 }}>Haz clic en un huésped para abrir check-in, consumos o check-out · Ver más fechas</a>
 </div>
-{sel && <AccionesHuesped b={sel.b} dm={sel.dm} hoy={hoy} fc={fc} onCerrar={() => setSel(null)}
+{sel && <AccionesHuesped b={(datos && datos.reservas.find((o) => o.areca_id === sel.b.areca_id)) || sel.b} dm={sel.dm} hoy={hoy} fc={fc} onCerrar={() => setSel(null)}
 libres={domos.filter((x) => !activas.some((o) => o.areca_id !== sel.b.areca_id && (o.domos || []).includes(x) && o.llegada < sel.b.salida && o.salida > sel.b.llegada))}
 onCambio={recargar} />}
 </div>
