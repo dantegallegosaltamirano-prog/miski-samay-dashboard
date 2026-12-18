@@ -271,44 +271,142 @@ const k = t.includes("booking") ? "booking" : t.includes("expedia") ? "expedia" 
 return CAL_CANALES.find((c) => c.k === k);
 }
 function calSumar(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
-// Ventana al hacer clic en un huésped del calendario: botones a check-in, consumos y check-out
+// Ficha del huésped al hacer clic en el calendario (estilo ficha de Areca + acciones de la app), 18 dic
 function AccionesHuesped({ b, dm, hoy, fc, onCerrar }) {
 const c = calCanal(b.canal);
-const info = (b.por_domo || {})[dm] || (b.reserva_ids && b.reserva_ids.length === 1 ? { reserva_id: b.reserva_ids[0] } : null);
-const id = info && info.reserva_id;
-const estado = info && info.estado;
-const etiquetaEstado = { confirmada: "Por llegar", pendiente: "Por llegar", check_in: "Alojado", check_out: "Salió (check-out hecho)", cancelada: "Cancelada" }[estado] || "";
+const porDomo = b.por_domo || {};
+const domos = (b.domos && b.domos.length ? b.domos : [dm]);
+const [domoSel, setDomoSel] = useState(dm);
+const info = porDomo[domoSel] || {};
+const id = info.reserva_id;
+const estado = info.estado;
+const etiquetas = { confirmada: ["Por llegar", T.gold], pendiente: ["Por llegar", T.gold], check_in: ["Alojado", T.green], check_out: ["Check-out hecho", T.ivoryMuted], cancelada: ["Cancelada", "#D98A7D"] };
+const [estTxt, estColor] = etiquetas[estado] || (b.cancelada ? etiquetas.cancelada : ["Confirmada", T.gold]);
+const noches = Math.max(1, Math.round((new Date(b.salida + "T12:00:00Z") - new Date(b.llegada + "T12:00:00Z")) / 86400000));
 const llegaHoy = b.llegada === hoy, saleHoy = b.salida === hoy;
-const botones = [
-{ k: "in", txt: "→ Check-in", href: `checkin.html?id=${id}`, activo: !estado || estado === "confirmada" || estado === "pendiente" },
-{ k: "cons", txt: "🍽️ Agregar consumos", href: `consumo.html?id=${id}`, activo: estado === "check_in" },
-{ k: "out", txt: "← Check-out", href: `checkout.html?id=${id}`, activo: estado === "check_in" },
+const recomendado = estado === "check_in" ? (saleHoy ? "out" : "cons") : estado === "check_out" ? "" : "in";
+const mon = b.moneda || "USD";
+const dinero = (v) => `${mon === "PEN" ? "S/" : "$"}${Number(v || 0).toFixed(2)}`;
+const saldo = b.saldo || 0;
+const estadoPago = b.total == null ? null : (b.pagado || 0) <= 0.009 ? ["SIN PAGO", "#D98A7D"] : saldo > 0.5 ? ["PAGO PARCIAL", T.amber] : ["PAGADO", T.green];
+const tel = String(b.telefono || "").replace(/[^0-9]/g, "");
+const wa = tel ? (tel.length === 9 && tel[0] === "9" ? "51" + tel : tel) : "";
+const fl = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "numeric" });
+const caja = { border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, background: T.bg };
+const titulo = { fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, marginBottom: 8, textTransform: "uppercase" };
+const etq = { fontSize: 11, color: T.ivoryMuted }; const val = { fontSize: 13.5, fontWeight: 600, marginTop: 2 };
+const acciones = [
+{ k: "in", txt: "→ Check-in", href: `checkin.html?id=${id}` },
+{ k: "cons", txt: "🍽️ Consumos", href: `consumo.html?id=${id}` },
+{ k: "out", txt: "← Check-out", href: `checkout.html?id=${id}` },
 ];
-const recomendado = estado === "check_in" ? (saleHoy ? "out" : "cons") : "in";
+useEffect(() => { const f = (e) => e.key === "Escape" && onCerrar(); window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, []);
 return (
-<div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
-<div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(440px, 100%)", color: T.ivory }}>
-<div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+<div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
+<div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(860px, 100%)", maxHeight: "94vh", overflow: "auto", color: T.ivory }}>
+{/* Encabezado */}
+<div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
 <div>
-<div style={{ fontSize: 17, fontWeight: 800 }}>{b.huesped || "Sin nombre"}</div>
-<div style={{ fontSize: 12.5, color: T.ivoryMuted, marginTop: 3 }}>{dm} · {fc(b.llegada)} → {fc(b.salida)}{llegaHoy ? " · llega hoy" : saleHoy ? " · sale hoy" : ""}</div>
-</div>
-<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 18, cursor: "pointer" }}>✕</button>
-</div>
-<div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 10, fontSize: 12.5 }}>
+<div style={{ fontSize: 11, color: T.ivoryMuted, fontFamily: "monospace" }}>{b.referencia || "—"} · Areca {b.codigo}</div>
+<div style={{ fontSize: 21, fontWeight: 800, marginTop: 2 }}>{b.huesped || "Sin nombre"}</div>
+<div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
 <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{c.n}</span>
-{b.referencia && <span style={{ color: T.ivoryMuted }}>N.º {b.referencia}</span>}
-{etiquetaEstado && <span style={{ color: estado === "check_in" ? T.green : T.gold, fontWeight: 700 }}>{etiquetaEstado}</span>}
+<span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>
+{llegaHoy && <span style={{ color: T.gold, fontSize: 12, fontWeight: 700 }}>● Llega hoy</span>}
+{saleHoy && <span style={{ color: T.amber, fontSize: 12, fontWeight: 700 }}>● Sale hoy</span>}
 </div>
-{b.total != null && <div style={{ fontSize: 12.5, marginTop: 8 }}>Total {b.moneda || "USD"} {Number(b.total).toFixed(2)} · Pagado {Number(b.pagado || 0).toFixed(2)} · <b style={{ color: (b.saldo || 0) > 0.5 ? T.amber : T.green }}>Saldo {Number(b.saldo || 0).toFixed(2)}</b></div>}
-{b.notas && <div style={{ fontSize: 12, marginTop: 8, background: "rgba(201,162,75,0.10)", borderRadius: 6, padding: "6px 8px" }}>📝 {b.notas}</div>}
+</div>
+<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 20, cursor: "pointer" }}>✕</button>
+</div>
+
+{/* Acciones */}
 {id ? (
-<div style={{ display: "grid", gap: 8, marginTop: 14 }}>
-{botones.map((x) => <a key={x.k} href={x.href} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "11px 14px", fontWeight: 700, fontSize: 14,
-background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomendado ? T.bg : x.activo ? T.ivory : T.ivoryMuted, border: `1px solid ${x.k === recomendado ? T.gold : T.cardBorder}`, opacity: x.activo ? 1 : 0.6 }}>{x.txt}</a>)}
-<a href="reservas.html" style={{ textAlign: "center", color: T.ivoryMuted, fontSize: 12.5, marginTop: 2 }}>✉️ Enviar confirmación</a>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14 }}>
+{acciones.map((x) => <a key={x.k} href={x.href} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
+background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomendado ? T.bg : T.ivory, border: `1px solid ${x.k === recomendado ? T.gold : T.cardBorder}` }}>{x.txt}</a>)}
 </div>
-) : <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 14 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min). Intenta en un rato.</div>}
+) : <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 12 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min).</div>}
+{domos.length > 1 && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8, fontSize: 12 }}>
+<span style={{ color: T.ivoryMuted }}>Los botones son para:</span>
+{domos.map((d) => <button key={d} onClick={() => setDomoSel(d)} style={{ background: d === domoSel ? T.gold : "transparent", color: d === domoSel ? T.bg : T.ivory, border: `1px solid ${d === domoSel ? T.gold : T.cardBorder}`, borderRadius: 12, padding: "3px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{d}</button>)}
+</div>}
+
+{/* Detalles + Pagos/Nota */}
+<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
+<div style={caja}>
+<div style={titulo}>Detalles de la estancia</div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px 10px" }}>
+<div><div style={etq}>Check-in</div><div style={val}>{fl(b.llegada)}</div></div>
+<div><div style={etq}>Salida</div><div style={val}>{fl(b.salida)}</div></div>
+<div><div style={etq}>Noches</div><div style={val}>{noches}</div></div>
+<div><div style={etq}>Huéspedes</div><div style={val}>{b.adultos || 0} adulto(s){b.ninos ? ` · ${b.ninos} niño(s)` : ""}</div></div>
+<div><div style={etq}>Tarifa</div><div style={val}>{b.tarifa || "—"}</div></div>
+<div><div style={etq}>Canal</div><div style={val}>{c.n}</div></div>
+</div>
+<div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
+<div style={etq}>Habitaciones</div>
+<div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+{domos.map((d) => <div key={d} style={{ border: `1px solid ${T.green}`, background: "rgba(107,143,113,0.12)", borderRadius: 8, padding: "6px 10px", fontSize: 12.5 }}>
+<b>Domo {d.replace(/^D/, "")}</b><div style={{ fontSize: 10.5, color: T.ivoryMuted }}>Boutique Domo</div></div>)}
+</div>
+<div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
+<div style={etq}>Contacto</div>
+<div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+{wa ? <a href={`https://wa.me/${wa}`} target="_blank" style={{ background: "#25D366", color: "#06240f", borderRadius: 8, padding: "6px 10px", fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}>💬 WhatsApp</a> : <span style={{ fontSize: 12, color: T.ivoryMuted }}>Sin teléfono</span>}
+{b.email ? <a href={`mailto:${b.email}`} style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "6px 10px", fontSize: 12.5, textDecoration: "none" }}>✉️ {b.email.length > 28 ? b.email.slice(0, 26) + "…" : b.email}</a> : null}
+</div>
+</div>
+<div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+<div style={caja}>
+<div style={titulo}>Pagos</div>
+<div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Total de la reserva</span><b style={{ fontSize: 16 }}>{b.total != null ? dinero(b.total) : "—"}</b></div>
+<div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginTop: 6 }}><span style={{ color: T.ivoryMuted }}>Pagado</span><span>{dinero(b.pagado)}</span></div>
+<div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "8px 0" }} />
+<div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Saldo pendiente</span><b style={{ color: saldo > 0.5 ? "#E0574A" : T.green }}>{dinero(saldo)}</b></div>
+{estadoPago && <div style={{ marginTop: 8, textAlign: "center", fontSize: 11.5, fontWeight: 800, color: estadoPago[1], border: `1px solid ${estadoPago[1]}`, borderRadius: 8, padding: "4px" }}>{estadoPago[0]}</div>}
+</div>
+<div style={caja}>
+<div style={titulo}>Confirmación</div>
+{b.confirmacion_enviada_en
+? <div style={{ fontSize: 12.5, color: T.green }}>✓ Enviada el {new Date(b.confirmacion_enviada_en).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{b.confirmacion_medio ? ` por ${b.confirmacion_medio}` : ""}</div>
+: <div style={{ fontSize: 12.5, color: T.amber }}>Pendiente de enviar</div>}
+<a href="reservas.html" style={{ display: "inline-block", marginTop: 6, color: T.gold, fontSize: 12.5 }}>{b.confirmacion_enviada_en ? "Reenviar" : "✉️ Enviar confirmación"}</a>
+</div>
+</div>
+</div>
+
+{(b.notas || b.notas_internas) && <div style={{ ...caja, marginTop: 12 }}>
+<div style={titulo}>Nota</div>
+{b.notas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", marginBottom: b.notas_internas ? 8 : 0 }}><b>Del huésped:</b> {b.notas}</div>}
+{b.notas_internas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", color: T.ivoryMuted }}>{b.notas_internas}</div>}
+</div>}
+
+{/* Editar o eliminar: se hace en Areca (es el sistema principal; si se cambia solo en la app, la próxima sincronización lo revierte) */}
+<div style={{ ...caja, marginTop: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+<div style={{ ...titulo, marginBottom: 0, marginRight: "auto" }}>Editar o eliminar</div>
+<a href="https://app.arecabooking.com/login?alias=miski-samay-domo" target="_blank" onClick={() => { try { navigator.clipboard.writeText(b.huesped || b.codigo); } catch (_) {} }}
+style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, textDecoration: "none", fontWeight: 700 }}>✏️ Editar en Areca</a>
+<a href="https://app.arecabooking.com/login?alias=miski-samay-domo" target="_blank" onClick={() => { try { navigator.clipboard.writeText(b.huesped || b.codigo); } catch (_) {} }}
+style={{ border: "1px solid #D98A7D", color: "#D98A7D", borderRadius: 8, padding: "7px 12px", fontSize: 12.5, textDecoration: "none", fontWeight: 700 }}>🗑️ Cancelar / archivar en Areca</a>
+<div style={{ width: "100%", fontSize: 11, color: T.ivoryMuted }}>Abre Areca y copia el nombre del huésped para buscarlo. Lo que cambies allí (fechas, domo, precio, huéspedes, cancelación) llega solo a la app en la próxima sincronización.</div>
+</div>
+
+{/* Desglose por habitación */}
+<div style={{ ...caja, marginTop: 12, padding: 0, overflowX: "auto" }}>
+<table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+<thead><tr>{["Habitación", "Tarifa", "Adultos", "Período", "Noches", "Total", "Estado en la app"].map((h) => <th key={h} style={{ textAlign: "left", padding: "8px 10px", fontSize: 11, color: T.ivoryMuted, borderBottom: `1px solid ${T.cardBorder}` }}>{h}</th>)}</tr></thead>
+<tbody>{domos.map((d) => { const x = porDomo[d] || {}; const ll = x.llegada || b.llegada, sa = x.salida || b.salida;
+const n = Math.max(1, Math.round((new Date(sa + "T12:00:00Z") - new Date(ll + "T12:00:00Z")) / 86400000));
+const et = etiquetas[x.estado];
+return <tr key={d} onClick={() => setDomoSel(d)} style={{ cursor: "pointer", background: d === domoSel && domos.length > 1 ? "rgba(201,162,75,0.08)" : undefined }}>
+<td style={{ padding: "8px 10px", fontWeight: 700 }}>Domo {d.replace(/^D/, "")}</td>
+<td style={{ padding: "8px 10px" }}>{x.tarifa || b.tarifa || "—"}</td>
+<td style={{ padding: "8px 10px" }}>{x.adultos != null ? x.adultos : "—"}</td>
+<td style={{ padding: "8px 10px" }}>{fc(ll)} – {fc(sa)}</td>
+<td style={{ padding: "8px 10px" }}>{n}</td>
+<td style={{ padding: "8px 10px" }}>{x.total != null ? dinero(x.total) : domos.length === 1 && b.total != null ? dinero(b.total) : "—"}</td>
+<td style={{ padding: "8px 10px", color: et ? et[1] : T.ivoryMuted }}>{et ? et[0] : x.reserva_id ? "—" : "No sincronizada"}</td></tr>; })}
+</tbody></table></div>
 </div>
 </div>
 );
