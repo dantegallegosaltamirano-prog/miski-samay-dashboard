@@ -217,7 +217,8 @@ const collectHotel = /Payment\s*Collect\s*:\s*(Hotel|Property)/i.test(notasA);
 if (reserva.canal !== "Directo") { if (collectOta) setModalidadCobro((v) => v || "ota"); else if (collectHotel) setModalidadCobro((v) => v || "hotel"); }
 const totalUsd = totalRef && monedaRef === "USD" ? Number(totalRef) : 0;
 // Booking.com: la tabla suma servicio 10 % (y en hotel collect impuesto 10 %) sobre la base, así que la base se saca del total.
-const divisor = reserva.canal === "Booking.com" ? (collectOta ? 1.1 : 1.2) : 1;
+// Booking: el total de Areca = lo que paga el huésped = tarifa + 10 % servicio + 10 % impuesto (ej. 289 + 28.90 + 28.90 = 346.80).
+const divisor = reserva.canal === "Booking.com" ? 1.2 : 1;
 // Expedia (18 dic, Dante): el total de Areca es el NETO que paga Expedia al hotel;
 // la base es lo que pagó el huésped = neto + comisión (ej. 109.35 + 25.65 = 135).
 const brutoUsd = reserva.canal === "Expedia" && comisionOta != null && totalUsd > 0 ? totalUsd + comisionOta : totalUsd;
@@ -281,8 +282,9 @@ const mostrarImpuesto = mostrarImpuestoServicio && !esBookingCollect;
 function recalcularBooking(n, collect) {
 const base = Number(n.base) || 0;
 const servicio = base > 0 ? (base * 0.10).toFixed(2) : n.servicio;
-if (!collect) return { ...n, impuesto: base > 0 ? (base * 0.10).toFixed(2) : n.impuesto, servicio };
 const sub = base + (Number(servicio) || 0);
+// Booking (18 dic, Dante): comisión SIEMPRE 18 % de (tarifa + servicio 10 %), también en hotel collect.
+if (!collect) return { ...n, impuesto: base > 0 ? (base * 0.10).toFixed(2) : n.impuesto, servicio, comision: sub > 0 ? (sub * COMISION_BOOKING).toFixed(2) : n.comision };
 return { ...n, impuesto: "", servicio, comision: sub > 0 ? (sub * COMISION_BOOKING).toFixed(2) : n.comision };
 }
 
@@ -360,7 +362,7 @@ if (base <= 0) { copia[i].impuesto = ""; copia[i].servicio = ""; }
 else copia[i] = recalcularBooking(copia[i], esBookingCollect);
 }
 // Booking collect: si corrigen el servicio a mano, la comisión se ajusta.
-if (campo === "servicio" && esBookingCollect) {
+if (campo === "servicio" && canal === "Booking.com") {
 const sub = (Number(copia[i].base) || 0) + (Number(valor) || 0);
 copia[i].comision = sub > 0 ? (sub * COMISION_BOOKING).toFixed(2) : "";
 }
