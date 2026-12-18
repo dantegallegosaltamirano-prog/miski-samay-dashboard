@@ -612,12 +612,48 @@ return (
 );
 }
 
+// Calendario para elegir llegada y salida (18 dic): 1.er clic = llegada, 2.º = salida
+function RangoFechas({ desde, hasta, min, onCambio }) {
+const [mes, setMes] = useState(() => (desde || min).slice(0, 7));
+const [paso, setPaso] = useState("llegada");
+const meses = [mes, (() => { const d = new Date(mes + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7); })()];
+const mover = (n) => { const d = new Date(mes + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); setMes(d.toISOString().slice(0, 7)); };
+const clic = (f) => {
+if (f < min) return;
+if (paso === "llegada" || f <= desde) { onCambio(f, calSumar(f, 1)); setPaso("salida"); }
+else { onCambio(desde, f); setPaso("llegada"); }
+};
+const nb = { background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 6, padding: "2px 9px", cursor: "pointer" };
+return (
+<div>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+<button style={nb} onClick={() => mover(-1)}>‹</button>
+<span style={{ fontSize: 12, color: paso === "llegada" ? T.gold : T.green, fontWeight: 700 }}>{paso === "llegada" ? "Elige el día de LLEGADA" : "Ahora elige el día de SALIDA"}</span>
+<button style={nb} onClick={() => mover(1)}>›</button>
+</div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14 }}>
+{meses.map((m) => { const primero = new Date(m + "-01T12:00:00Z"); const off = (primero.getUTCDay() + 6) % 7; const dias = new Date(Date.UTC(primero.getUTCFullYear(), primero.getUTCMonth() + 1, 0)).getUTCDate();
+return <div key={m}>
+<div style={{ textAlign: "center", fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>{(() => { const t = primero.toLocaleDateString("es-PE", { month: "long", year: "numeric", timeZone: "UTC" }); return t.charAt(0).toUpperCase() + t.slice(1); })()}</div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2, fontSize: 12 }}>
+{["L", "M", "M", "J", "V", "S", "D"].map((d, i) => <div key={i} style={{ textAlign: "center", color: T.ivoryMuted, fontSize: 10.5 }}>{d}</div>)}
+{Array.from({ length: off }).map((_, i) => <div key={"v" + i} />)}
+{Array.from({ length: dias }).map((_, i) => { const f = `${m}-${String(i + 1).padStart(2, "0")}`; const pasado = f < min; const ext = f === desde || f === hasta; const dentro = desde && hasta && f > desde && f < hasta;
+return <button key={f} disabled={pasado} onClick={() => clic(f)} style={{ padding: "6px 0", borderRadius: 6, border: "none", cursor: pasado ? "default" : "pointer", fontWeight: ext ? 800 : 500,
+background: ext ? T.gold : dentro ? "rgba(201,162,75,0.22)" : "transparent", color: pasado ? "#55505c" : ext ? T.bg : T.ivory }}>{i + 1}</button>; })}
+</div></div>; })}
+</div>
+</div>
+);
+}
+
 // Nueva reserva desde la app (18 dic, Dante): se crea EN ARECA, que bloquea el
 // domo en todos los canales al instante; la app la recibe en segundos.
 function NuevaReserva({ inicial, onCerrar, onCreada }) {
 const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 const llegada0 = (inicial && inicial.llegada) || hoy;
-const [f, setF] = useState({ checkIn: llegada0, checkOut: calSumar(llegada0, 1), adultos: "2", ninos: "", nombre: "", apellido: "", email: "", telefono: "", documentoTipo: "", documento: "", nacionalidad: "", referido: "", referidoOtro: "", estado: "CONFIRMED", notas: "" });
+const [f, setF] = useState({ checkIn: llegada0, checkOut: calSumar(llegada0, 1), adultos: "2", ninos: "", nombre: "", apellido: "", email: "", telefono: "", documentoTipo: "", documento: "", nacionalidad: "", referido: "", referidoOtro: "", estado: "CONFIRMED", notas: "", pagoTipo: "", pagoMonto: "", cuentaId: "", pagoDetalle: "" });
+const [precios, setPrecios] = useState({}); // domo → US$ por noche acordado
 const [opc, setOpc] = useState(null);
 const [ocupados, setOcupados] = useState(null);
 const [lineas, setLineas] = useState(inicial && inicial.domo ? { [inicial.domo]: "" } : {}); // domo → tarifaId
@@ -647,7 +683,7 @@ const ninos = String(f.ninos || "").split(/[,\s]+/).filter(Boolean).map((x) => p
 async function cotizar() {
 setOcupado(true); setMsg(null); setCot(null);
 try { const r = await fetch(`${API_BASE_URL}/api/areca-edicion/nueva/cotizar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ checkIn: f.checkIn, checkOut: f.checkOut, lineas: lineasEnvio() }) });
-const d = await r.json(); if (d.error) setMsg({ ok: false, t: d.error }); else setCot(d); } catch (_) { setMsg({ ok: false, t: "No se pudo conectar" }); }
+const d = await r.json(); if (d.error) setMsg({ ok: false, t: d.error }); else { setCot(d); if (d.total != null && noches) { const p = { ...precios }; (d.detalle || []).forEach((x) => { if (!p[x.domo]) p[x.domo] = String(Math.round(x.subtotal / noches * 100) / 100); }); setPrecios(p); } } } catch (_) { setMsg({ ok: false, t: "No se pudo conectar" }); }
 setOcupado(false);
 }
 async function crear() {
@@ -655,10 +691,13 @@ setOcupado(true); setMsg(null);
 const referido = f.referido === "Otro (especificar)" ? f.referidoOtro.trim() : f.referido;
 try {
 const r = await fetch(`${API_BASE_URL}/api/areca-edicion/nueva`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-checkIn: f.checkIn, checkOut: f.checkOut, adultos: f.adultos, ninos, lineas: lineasEnvio(), estado: f.estado, notas: [f.notas, referido ? "Referido: " + referido : ""].filter(Boolean).join(" · "), referido,
+checkIn: f.checkIn, checkOut: f.checkOut, adultos: f.adultos, ninos, lineas: lineasEnvio(), estado: f.estado, referido,
+notas: [f.notas, referido ? "Referido: " + referido : "", totalAcordado > 0 ? "Tarifa acordada: " + elegidos.filter((dm) => Number(precios[dm]) > 0).map((dm) => `${dm} US$ ${Number(precios[dm]).toFixed(2)}/noche`).join(", ") + ` (total US$ ${totalAcordado.toFixed(2)})` : "",
+f.pagoTipo === "hotel" ? "Paga en el hotel" : f.pagoTipo === "adelanto" ? `Adelanto US$ ${Number(f.pagoMonto).toFixed(2)}${f.pagoDetalle ? " (" + f.pagoDetalle + ")" : ""}` : f.pagoTipo === "total" ? `Pagó 100%${f.pagoDetalle ? " (" + f.pagoDetalle + ")" : ""}` : ""].filter(Boolean).join(" · "),
+pago: { tipo: f.pagoTipo, monto: f.pagoMonto, cuentaId: f.cuentaId, descripcion: f.pagoDetalle, totalAcordado: totalAcordado || null },
 huesped: { nombre: f.nombre, apellido: f.apellido, email: f.email, telefono: f.telefono, documentoTipo: f.documentoTipo, documento: f.documento, nacionalidad: f.nacionalidad } }) });
 const d = await r.json();
-if (d.ok) { setCreada(d.reserva || { codigo: "" }); onCreada && onCreada(); } else setMsg({ ok: false, t: d.error || "Areca no aceptó la reserva" });
+if (d.ok) { setCreada({ ...(d.reserva || { codigo: "" }), pagoRegistrado: d.pagoRegistrado, pagoError: d.pagoError }); onCreada && onCreada(); } else setMsg({ ok: false, t: d.error || "Areca no aceptó la reserva" });
 } catch (_) { setMsg({ ok: false, t: "No se pudo conectar con el servidor" }); }
 setOcupado(false);
 }
@@ -666,7 +705,10 @@ const inp = { background: T.bg, border: `1px solid ${T.cardBorder}`, color: T.iv
 const lbl = { fontSize: 10.5, color: T.ivoryMuted, display: "block" };
 const caja = { border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, marginTop: 10 };
 const tit = { fontSize: 10.5, letterSpacing: 0.6, color: T.ivoryMuted, fontWeight: 700, marginBottom: 8, textTransform: "uppercase" };
-const puedeCrear = fechasOk && elegidos.length && Number(f.adultos) >= 1 && f.nombre.trim() && f.apellido.trim() && elegidos.every((dm) => tarifaDe(dm)) && !(f.referido === "Otro (especificar)" && !f.referidoOtro.trim());
+const totalAcordado = elegidos.reduce((a, dm) => a + (Number(precios[dm]) || 0) * noches, 0);
+const totalRef = totalAcordado > 0 ? totalAcordado : cot && cot.total != null ? Number(cot.total) : null;
+const pagoOk = !f.pagoTipo || f.pagoTipo === "hotel" || (f.cuentaId && (f.pagoTipo === "total" ? totalRef > 0 : Number(f.pagoMonto) > 0));
+const puedeCrear = pagoOk && f.pagoTipo && fechasOk && elegidos.length && Number(f.adultos) >= 1 && f.nombre.trim() && f.apellido.trim() && elegidos.every((dm) => tarifaDe(dm)) && !(f.referido === "Otro (especificar)" && !f.referidoOtro.trim());
 return (
 <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
 <div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(820px, 100%)", maxHeight: "94vh", overflow: "auto", color: T.ivory }}>
@@ -677,13 +719,16 @@ return (
 {creada ? <div style={{ ...caja, borderColor: T.green }}>
 <div style={{ fontSize: 15, fontWeight: 700, color: T.green }}>✓ Reserva creada en Areca{creada.codigo ? ` (código ${creada.codigo})` : ""}</div>
 <div style={{ fontSize: 12.5, marginTop: 6 }}>{f.nombre} {f.apellido} · {elegidos.join(", ")} · {f.checkIn} → {f.checkOut}{creada.total != null ? ` · Total ${creada.moneda || "USD"} ${Number(creada.total).toFixed(2)}` : ""}</div>
+{creada.pagoRegistrado != null && <div style={{ fontSize: 12.5, color: T.green, marginTop: 4 }}>✓ Pago registrado en Areca: US$ {Number(creada.pagoRegistrado).toFixed(2)}</div>}
+{creada.pagoError && <div style={{ fontSize: 12.5, color: T.amber, marginTop: 4 }}>⚠️ {creada.pagoError}</div>}
+{totalAcordado > 0 && creada.total != null && Math.abs(Number(creada.total) - totalAcordado) > 0.5 && <div style={{ fontSize: 12.5, color: T.amber, marginTop: 4 }}>⚠️ Areca calculó US$ {Number(creada.total).toFixed(2)} y la tarifa acordada es US$ {totalAcordado.toFixed(2)}: ajusta el precio por noche en Areca (quedó anotado en la nota de la reserva).</div>}
 <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 6 }}>Ya está bloqueada en Booking, Expedia y los demás canales. En unos segundos aparece en el calendario y en "Reservas por confirmar", donde envías la confirmación. Si el precio debe ser otro (tarifa especial), ajústalo en Areca.</div>
 <button onClick={onCerrar} style={{ marginTop: 10, background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 800, cursor: "pointer" }}>Listo</button>
 </div> : <>
 <div style={caja}><div style={tit}>1. Fechas y personas</div>
+<RangoFechas desde={f.checkIn} hasta={f.checkOut} min={hoy} onCambio={(a, b) => { setF({ ...f, checkIn: a, checkOut: b }); }} />
+<div style={{ fontSize: 13, margin: "8px 0", fontWeight: 600 }}>Llegada: <span style={{ color: T.gold }}>{new Date(f.checkIn + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" })}</span> → Salida: <span style={{ color: T.gold }}>{new Date(f.checkOut + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" })}</span></div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8 }}>
-<label style={lbl}>Llegada<input type="date" style={inp} min={hoy} value={f.checkIn} onChange={(e) => { const v = e.target.value; setF({ ...f, checkIn: v, checkOut: f.checkOut > v ? f.checkOut : calSumar(v, 1) }); }} /></label>
-<label style={lbl}>Salida<input type="date" style={inp} min={calSumar(f.checkIn || hoy, 1)} value={f.checkOut} onChange={set("checkOut")} /></label>
 <label style={lbl}>Adultos<input type="number" min="1" max="20" style={inp} value={f.adultos} onChange={set("adultos")} /></label>
 <label style={lbl}>Edades de niños (ej. 2, 7)<input style={inp} value={f.ninos} onChange={set("ninos")} placeholder="sin niños" /></label>
 </div>{noches > 0 && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 6 }}>{noches} noche(s)</div>}</div>
@@ -697,7 +742,10 @@ style={{ minWidth: 70, padding: "8px 10px", borderRadius: 8, fontWeight: 800, fo
 </div>
 {!ocupados && <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 6 }}>Revisando disponibilidad…</div>}
 {elegidos.map((dm) => <div key={dm} style={{ display: "grid", gridTemplateColumns: "60px minmax(0, 1fr)", gap: 8, alignItems: "center", marginTop: 8 }}>
-<b>{dm}</b><select style={inp} value={tarifaDe(dm)} onChange={(e) => { setLineas({ ...lineas, [dm]: e.target.value }); setCot(null); }}>{tarifasDe(dm).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select></div>)}
+<b>{dm}</b><div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 150px", gap: 8 }}>
+<select style={inp} value={tarifaDe(dm)} onChange={(e) => { setLineas({ ...lineas, [dm]: e.target.value }); setCot(null); }}>{tarifasDe(dm).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select>
+<input type="number" min="0" step="1" style={inp} placeholder="US$ por noche" title="Tarifa por noche acordada con el huésped" value={precios[dm] || ""} onChange={(e) => setPrecios({ ...precios, [dm]: e.target.value })} /></div></div>)}
+{elegidos.length > 0 && <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 4, marginLeft: 68 }}>US$ por noche: se llena con el precio de Areca al pulsar "Ver precio"; cámbialo si acordaste otro.</div>}
 {elegidos.length > 0 && <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
 <button onClick={cotizar} disabled={ocupado} style={{ background: "transparent", color: T.gold, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "6px 12px", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>💲 Ver precio de Areca</button>
 {cot && (cot.total != null ? <span style={{ fontSize: 13.5 }}>Total: <b style={{ color: T.gold }}>{cot.moneda || "USD"} {Number(cot.total).toFixed(2)}</b> <span style={{ color: T.ivoryMuted, fontSize: 12 }}>({cot.detalle.map((x) => `${x.domo} ${Number(x.subtotal).toFixed(2)}`).join(" + ")})</span></span>
@@ -716,7 +764,22 @@ style={{ minWidth: 70, padding: "8px 10px", borderRadius: 8, fontWeight: 800, fo
 <label style={lbl}>Nacionalidad<SelectorPais style={inp} value={f.nacionalidad} onChange={set("nacionalidad")} /></label>
 </div></div>
 
-<div style={caja}><div style={tit}>4. Origen y estado</div>
+<div style={caja}><div style={tit}>4. Pago {totalRef != null && <span style={{ color: T.ivory, textTransform: "none", letterSpacing: 0 }}>· total US$ {totalRef.toFixed(2)}</span>}</div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+{[["hotel", "🏨 Paga en el hotel"], ["adelanto", "💵 Adelanto"], ["total", "✅ Pagó el 100%"]].map(([k, t]) => { const on = f.pagoTipo === k;
+return <button key={k} onClick={() => setF({ ...f, pagoTipo: k })} style={{ padding: "9px 4px", borderRadius: 8, cursor: "pointer", fontSize: 12.5, fontWeight: on ? 800 : 600, border: `1px solid ${on ? T.gold : T.cardBorder}`, background: on ? T.gold : T.bg, color: on ? T.bg : T.ivory }}>{t}{on ? " ✓" : ""}</button>; })}
+</div>
+{(f.pagoTipo === "adelanto" || f.pagoTipo === "total") && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8, marginTop: 8 }}>
+{f.pagoTipo === "adelanto" ? <label style={lbl}>Monto del adelanto (US$)<input type="number" min="0" step="0.01" style={inp} value={f.pagoMonto} onChange={set("pagoMonto")} /></label>
+: <div style={lbl}>Monto (100%)<div style={{ ...inp, fontWeight: 700, color: T.gold }}>{totalRef != null ? `US$ ${totalRef.toFixed(2)}` : "Lo calcula Areca al crear"}</div></div>}
+<label style={lbl}>Entró a la cuenta<select style={inp} value={f.cuentaId} onChange={set("cuentaId")}><option value="">Elegir…</option>{((opc && opc.cuentas) || []).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+<label style={lbl}>Medio / n.º de operación<input style={inp} value={f.pagoDetalle} onChange={set("pagoDetalle")} placeholder="Ej. Yape, transferencia BCP 1234" /></label>
+</div>}
+{!f.pagoTipo && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>Elige cómo paga para poder crear la reserva.</div>}
+{f.pagoTipo !== "hotel" && f.pagoTipo && <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>El pago se registra en Areca junto con la reserva, así el check-in lo muestra solo.</div>}
+</div>
+
+<div style={caja}><div style={tit}>5. Origen y estado</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8 }}>
 <label style={lbl}>Directa, ¿de dónde vino?<select style={inp} value={f.referido} onChange={set("referido")}><option value="">Sin especificar</option>{OPCIONES_REFERIDO.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
 {f.referido === "Otro (especificar)" && <label style={lbl}>Especifica<input style={inp} value={f.referidoOtro} onChange={set("referidoOtro")} placeholder="Ej. Hotel Tunupa" /></label>}
