@@ -45,14 +45,14 @@ web: "miskisamay.com",
 };
 
 const CANALES = [
-{ k: "directo", n: "Web directa" },
-{ k: "booking", n: "Booking.com" },
-{ k: "expedia", n: "Expedia" },
-{ k: "airbnb", n: "Airbnb" },
-{ k: "hyperguest", n: "HyperGuest" },
-{ k: "limatours", n: "Lima Tours" },
-{ k: "agencia", n: "Otra agencia" },
-{ k: "google", n: "Google" },
+{ k: "directo", n: "Web directa", bg: "#2EC4B6", fg: "#06302C" },
+{ k: "booking", n: "Booking.com", bg: "#003580", fg: "#FFFFFF" },
+{ k: "expedia", n: "Expedia", bg: "#FFC72C", fg: "#191E3B" },
+{ k: "airbnb", n: "Airbnb", bg: "#FF5A5F", fg: "#FFFFFF" },
+{ k: "hyperguest", n: "HyperGuest", bg: "#9BE07A", fg: "#173A0C" },
+{ k: "limatours", n: "Lima Tours", bg: "#D71920", fg: "#FFFFFF" },
+{ k: "agencia", n: "Otra agencia", bg: "#8A8F98", fg: "#FFFFFF" },
+{ k: "google", n: "Google", bg: "#4285F4", fg: "#FFFFFF" },
 ];
 function canalKey(txt) {
 const t = String(txt || "").toLowerCase();
@@ -458,7 +458,7 @@ return (
 <td style={td}>{fechaCorta(r.fecha_reserva)}</td>
 <td style={td}><div style={{ fontWeight: 600 }}>{r.huesped || "Sin nombre"}{cancelada ? " (cancelada)" : ""}</div>
 <div style={{ fontSize: 11, color: T.ivoryMuted }}>{[r.huesped_pais, r.huesped_celular, r.huesped_email].filter(Boolean).join(" · ")}</div></td>
-<td style={td}>{CANALES.find((c) => c.k === k).n}</td>
+<td style={td}>{(() => { const c = CANALES.find((x) => x.k === k); return <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "3px 10px", fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap", display: "inline-block" }}>{c.n}</span>; })()}</td>
 <td style={td}><div>{refDe(r) || "—"}</div>{refArecaDe(r) && <div style={{ fontSize: 10.5, color: T.ivoryMuted }}>Areca {refArecaDe(r)}</div>}</td>
 <td style={td}>{r.domo_codigo || "—"}</td>
 <td style={td}>{fechaCorta(r.fecha_llegada)}</td>
