@@ -843,29 +843,50 @@ onCambio={recargar} />}
 }
 
 // Aviso de reservas nuevas de Areca (últimas 48 h), 18 dic
+// Reservas por confirmar (18 dic, Dante): las nuevas reservas con su botón para
+// enviar la confirmación (WhatsApp / correo). Las ya confirmadas se ocultan.
 function ReservasNuevas() {
 const [lista, setLista] = useState(null);
-useEffect(() => {
-const desde = new Date(Date.now() - 2 * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Lima" });
-const cargar = () => fetch(`${API_BASE_URL}/api/areca-panel/reservas?creadoDesde=${desde}`).then((r) => r.json())
-.then((d) => setLista((d.reservas || []).filter((b) => !b.cancelada && b.creado && Date.now() - new Date(b.creado) < 48 * 3600000).sort((a, b) => String(b.creado).localeCompare(String(a.creado)))))
+const [conf, setConf] = useState(null); // { id, t }
+const [verEnviadas, setVerEnviadas] = useState(false);
+const cargar = () => {
+const desde = new Date(Date.now() - 14 * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+return fetch(`${API_BASE_URL}/api/areca-panel/reservas?creadoDesde=${desde}`).then((r) => r.json())
+.then((d) => setLista((d.reservas || []).filter((b) => !b.cancelada && b.salida >= hoy).sort((a, b) => String(b.creado).localeCompare(String(a.creado)))))
 .catch(() => setLista([]));
-cargar(); const t = setInterval(cargar, 5 * 60000); return () => clearInterval(t);
-}, []);
+};
+useEffect(() => { cargar(); const t = setInterval(cargar, 5 * 60000); return () => clearInterval(t); }, []);
+useEffect(() => { const f = (e) => { if (!e.data) return; if (e.data.tipo === "miski-conf-cerrar") setConf(null); if (e.data.tipo === "miski-conf-enviada") { setTimeout(cargar, 1500); } }; window.addEventListener("message", f); return () => window.removeEventListener("message", f); }, []);
 if (!lista || !lista.length) return null;
+const idDe = (b) => (b.reserva_ids && b.reserva_ids[0]) || Object.values(b.por_domo || {}).map((x) => x.reserva_id).find(Boolean) || null;
+const pendientes = lista.filter((b) => !b.confirmacion_enviada_en);
+const enviadas = lista.filter((b) => b.confirmacion_enviada_en);
 const f = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
+const hace = (iso) => { const h = Math.round((Date.now() - new Date(iso)) / 3600000); return h < 1 ? "hace minutos" : h < 48 ? `hace ${h} h` : `hace ${Math.round(h / 24)} días`; };
+const fila = (b, enviada) => { const c = calCanal(b.canal); const id = idDe(b);
+return <div key={b.areca_id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "center", padding: "7px 0", borderTop: `1px solid ${T.cardBorder}`, opacity: enviada ? 0.6 : 1 }}>
+<div style={{ fontSize: 12.5, minWidth: 0 }}>
+<b style={{ fontSize: 13.5 }}>{b.huesped || "Sin nombre"}</b> <span style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 8px", fontSize: 11, fontWeight: 700, marginLeft: 4 }}>{c.n}</span>
+<div style={{ color: T.ivoryMuted, marginTop: 2 }}>{(b.domos || []).join(", ") || "—"} · {f(b.llegada)} → {f(b.salida)}{b.total != null ? ` · ${b.moneda === "PEN" ? "S/" : "US$"} ${Number(b.total).toFixed(2)}` : ""}{b.creado ? ` · reservó ${hace(b.creado)}` : ""}</div>
+</div>
+{enviada ? <span style={{ fontSize: 12, color: T.green, fontWeight: 700, whiteSpace: "nowrap" }}>✓ Enviada{b.confirmacion_medio ? ` (${b.confirmacion_medio})` : ""}</span>
+: id ? <button onClick={() => setConf({ id, t: Date.now() })} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "7px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", whiteSpace: "nowrap" }}>✉️ Confirmar</button>
+: <span style={{ fontSize: 11.5, color: T.ivoryMuted }}>Sincronizando…</span>}
+</div>; };
 return (
 <div style={{ background: "rgba(201,162,75,0.08)", border: "1px solid rgba(201,162,75,0.4)", borderRadius: 16, padding: 16, marginBottom: 24 }}>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-<div style={{ fontSize: 15, fontWeight: 600 }}>🆕 Reservas nuevas (últimas 48 h): {lista.length}</div>
-<div style={{ display: "flex", gap: 12, fontSize: 12.5 }}><a href="reservas.html" style={{ color: T.gold }}>✉️ Enviar confirmaciones</a><a href="analisis.html?ver=nuevas" style={{ color: T.ivoryMuted }}>Ver detalle</a></div>
+<div style={{ fontSize: 15, fontWeight: 600 }}>✉️ Reservas por confirmar: <span style={{ color: pendientes.length ? T.amber : T.green }}>{pendientes.length}</span></div>
+<div style={{ display: "flex", gap: 12, fontSize: 12.5 }}>
+{enviadas.length > 0 && <button onClick={() => setVerEnviadas(!verEnviadas)} style={{ background: "transparent", border: "none", color: T.ivoryMuted, cursor: "pointer", fontSize: 12.5, textDecoration: "underline" }}>{verEnviadas ? "Ocultar" : "Ver"} {enviadas.length} ya confirmada(s)</button>}
+<a href="reservas.html" style={{ color: T.gold }}>Todas las reservas</a></div>
 </div>
-{lista.slice(0, 6).map((b) => (
-<div key={b.areca_id} style={{ fontSize: 12.5, padding: "4px 0", color: T.ivory }}>
-<b>{b.huesped || "Sin nombre"}</b> <span style={{ color: T.ivoryMuted }}>· {b.canal || "—"} · {(b.domos || []).join(", ")} · {f(b.llegada)} → {f(b.salida)}{b.total != null ? ` · ${b.moneda || "USD"} ${Number(b.total).toFixed(2)}` : ""}</span>
-</div>
-))}
-{lista.length > 6 && <div style={{ fontSize: 12, color: T.ivoryMuted }}>y {lista.length - 6} más…</div>}
+{!pendientes.length && <div style={{ fontSize: 12.5, color: T.green }}>✓ Todas las reservas nuevas ya tienen su confirmación enviada.</div>}
+{pendientes.slice(0, 15).map((b) => fila(b, false))}
+{pendientes.length > 15 && <div style={{ fontSize: 12, color: T.ivoryMuted, paddingTop: 6 }}>y {pendientes.length - 15} más: aparecen aquí a medida que confirmas.</div>}
+{verEnviadas && enviadas.slice(0, 15).map((b) => fila(b, true))}
+{conf && <iframe title="Confirmación" src={`reservas.html?confirmar=${conf.id}&t=${conf.t}`} allowtransparency="true" style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", border: "none", zIndex: 70, background: "transparent", colorScheme: "normal" }} />}
 </div>
 );
 }
