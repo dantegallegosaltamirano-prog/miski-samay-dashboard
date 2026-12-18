@@ -490,7 +490,7 @@ if (!nombre || !(pu > 0) || !(cant > 0)) return;
 setOcupado(true); setMsg(null);
 try {
 const r = await fetch(`${API_BASE_URL}/api/reservas/${id}/consumos`, { method: "POST", headers: { "Content-Type": "application/json" },
-body: JSON.stringify({ categoria: linea.prod ? linea.prod.categoria : "Otros", descripcion: `${cant} x ${nombre}`, monto: Number(sub.toFixed(2)), fecha }) });
+body: JSON.stringify({ categoria: linea.prod ? linea.prod.categoria : "Pedido especial", descripcion: `${cant} x ${nombre}`, monto: Number(sub.toFixed(2)), fecha }) });
 const d = await r.json(); if (d.error) throw new Error(d.error);
 setMsg({ ok: true, t: `✓ Registrado: ${cant} x ${nombre} (S/ ${sub.toFixed(2)})` }); setLinea(vacia); cargar();
 setTimeout(() => buscador.current && buscador.current.focus(), 50);
@@ -515,10 +515,14 @@ return (
 </div>
 {estado !== "check_in" && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>{cerrada ? "Esta estadía ya tiene check-out." : "Aún no hizo check-in: puedes cargar consumos igual, quedan en su cuenta."}</div>}
 {!cerrada && <div style={{ marginTop: 10 }}>
-<label style={{ ...lbl, maxWidth: 170 }}>Fecha del consumo<input type="date" style={inp} value={fecha} max={hoyLima()} onChange={(e) => setFecha(e.target.value)} /></label>
+<div style={{ display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap" }}>
+<label style={{ ...lbl, width: 170 }}>Fecha del consumo<input type="date" style={inp} value={fecha} max={hoyLima()} onChange={(e) => setFecha(e.target.value)} /></label>
+<button type="button" onClick={() => { setLinea({ ...vacia, texto: "" }); setAbiertaLista(false); setMsg({ ok: true, t: "✍️ Pedido especial: escribe qué pidió, el precio y la cantidad, y pulsa Registrar." }); setTimeout(() => buscador.current && buscador.current.focus(), 50); }}
+style={{ background: "transparent", color: T.gold, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>✍️ Pedido especial</button>
+</div>
 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 3fr) minmax(70px, 1fr) minmax(60px, 0.7fr) minmax(80px, 1fr) auto", gap: 6, alignItems: "end", marginTop: 8 }}>
 <div style={{ position: "relative" }}>
-<label style={lbl}>Producto (escribe para buscar)<input ref={buscador} style={inp} value={linea.texto} placeholder="Ej. lom, pisc, lavand…"
+<label style={lbl}>Producto (escribe para buscar)<input ref={buscador} style={inp} value={linea.texto} placeholder="Ej. lom, pisc… o escribe un pedido especial"
 onChange={(e) => { setLinea({ ...linea, texto: e.target.value, prod: null }); setAbiertaLista(true); setMarcado(0); }}
 onFocus={() => setAbiertaLista(true)} onBlur={() => setTimeout(() => setAbiertaLista(false), 150)}
 onKeyDown={(e) => { if (!sugerencias.length) { if (e.key === "Enter") registrar(); return; }
@@ -530,7 +534,7 @@ else if (e.key === "Enter") { e.preventDefault(); elegir(sugerencias[marcado] ||
 style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "7px 10px", fontSize: 12.5, cursor: "pointer", background: k === marcado ? "rgba(201,162,75,0.15)" : "transparent" }}>
 <span>{p.nombre} <span style={{ color: T.ivoryMuted, fontSize: 11 }}>· {p.categoria}</span></span><b>S/ {Number(p.precio).toFixed(2)}</b></div>)}
 </div>}
-{abiertaLista && palabras.length > 0 && !linea.prod && !sugerencias.length && <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 3 }}>No está en la lista: escribe el precio y se registra como "Otros".</div>}
+{abiertaLista && palabras.length > 0 && !linea.prod && !sugerencias.length && <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 3 }}>No está en la lista: se registra como pedido especial. Pon el precio y la cantidad.</div>}
 </div>
 <label style={lbl}>P. U. (S/)<input type="number" min="0" step="0.5" style={inp} value={linea.pu} onChange={(e) => setLinea({ ...linea, pu: e.target.value })} /></label>
 <label style={lbl}>Cantidad<input type="number" min="1" step="1" style={inp} value={linea.cant} onChange={(e) => setLinea({ ...linea, cant: e.target.value })} onKeyDown={(e) => e.key === "Enter" && registrar()} /></label>
