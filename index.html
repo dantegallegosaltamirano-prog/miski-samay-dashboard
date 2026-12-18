@@ -621,6 +621,9 @@ const [domoSel, setDomoSel] = useState(dm);
 const [panel, setPanel] = useState("");
 // Verde con ✓ cuando ya se hizo (18 dic, Dante)
 const [outListo, setOutListo] = useState(false);
+// Enviar confirmación desde la ficha: abre directo el mensaje de WhatsApp / correo (18 dic)
+const [confAbierta, setConfAbierta] = useState(false);
+useEffect(() => { const f = (e) => { if (!e.data) return; if (e.data.tipo === "miski-conf-cerrar") setConfAbierta(false); if (e.data.tipo === "miski-conf-enviada") onCambio && onCambio(); }; window.addEventListener("message", f); return () => window.removeEventListener("message", f); }, []);
 useEffect(() => { setOutListo(false); }, [domoSel]);
 const hecho = (k) => (k === "in" && (estado === "check_in" || estado === "check_out" || outListo)) || (k === "out" && (estado === "check_out" || outListo));
 const abrirPanel = (k) => { if (panel === "out" && onCambio) onCambio(); setPanel((p) => (p === k ? "" : k)); setTimeout(() => { const el = document.getElementById("panel-" + k); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); };
@@ -727,7 +730,9 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 {b.confirmacion_enviada_en
 ? <div style={{ fontSize: 12.5, color: T.green }}>✓ Enviada el {new Date(b.confirmacion_enviada_en).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{b.confirmacion_medio ? ` por ${b.confirmacion_medio}` : ""}</div>
 : <div style={{ fontSize: 12.5, color: T.amber }}>Pendiente de enviar</div>}
-<a href="reservas.html" style={{ display: "inline-block", marginTop: 6, color: T.gold, fontSize: 12.5 }}>{b.confirmacion_enviada_en ? "Reenviar" : "✉️ Enviar confirmación"}</a>
+{id ? <button onClick={() => setConfAbierta(true)} style={{ marginTop: 8, background: b.confirmacion_enviada_en ? "transparent" : T.gold, color: b.confirmacion_enviada_en ? T.gold : T.bg, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{b.confirmacion_enviada_en ? "Reenviar" : "✉️ Enviar confirmación"}</button>
+: <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 6 }}>Disponible cuando la reserva esté en la app.</div>}
+{confAbierta && <iframe title="Confirmación" src={`reservas.html?confirmar=${id}`} allowtransparency="true" style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", border: "none", zIndex: 70, background: "transparent", colorScheme: "normal" }} />}
 </div>
 </div>}
 </div>
