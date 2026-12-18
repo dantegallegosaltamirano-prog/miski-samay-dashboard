@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Miski Samay — Reservas</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
+textarea:focus, input:focus, button:focus-visible { outline: 2px solid #C9A24B; outline-offset: 1px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+// =====================================================================
+// CONFIRMACIONES DE RESERVA (17 dic, pedido de Dante)
+// Lista de reservas próximas. En cada una, "Enviar confirmación" arma el
+// mensaje del canal con el que reservó (Booking, Expedia, Airbnb, agencia,
+// Google o web directa). Los demás canales quedan como opciones pequeñas
+// por si el canal está mal. Dos formas de envío: WhatsApp (texto + enlace
+// al PDF con logo) o correo directo desde el hotel con logo y PDF adjunto.
+// =====================================================================
+const { useState, useEffect, useMemo } = React;
+
+const T = {
+bg: "#0E0D0F", card: "#1C1A20", cardBorder: "#2A2730",
+gold: "#C9A24B", ivory: "#EFEAE1", ivoryMuted: "#9B968E",
+green: "#6B8F71", red: "#A83E32", amber: "#B8873B", wa: "#25D366",
+};
+const API_BASE_URL = "https://miski-samay-backend-production.up.railway.app";
+const LOGO_URL = "https://dantegallegosaltamirano-prog.github.io/miski-samay-dashboard/icon-192.png";
+
+// Datos del hotel que van en el mensaje. Si quedan en null, no se muestran.
+const HOTEL = {
+checkIn: "14:00",
+checkOut: "10:00",
+whatsapp: "+51 993 409 997",
+correo: "administracion@miskisamay.com",
+web: "miskisamay.com",
+};
+
+const CANALES = [
+{ k: "directo", n: "Web directa" },
+{ k: "booking", n: "Booking.com" },
+{ k: "expedia", n: "Expedia" },
+{ k: "airbnb", n: "Airbnb" },
+{ k: "agencia", n: "Agencia" },
+{ k: "google", n: "Google" },
+];
+function canalKey(txt) {
+const t = String(txt || "").toLowerCase();
+if (t.includes("booking")) return "booking";
+if (t.includes("expedia")) return "expedia";
+if (t.includes("airbnb")) return "airbnb";
+if (t.includes("hyper") || t.includes("lima") || t.includes("agencia")) return "agencia";
+if (t.includes("google")) return "google";
+return "directo";
+}
+
+const TX = {
+es: {
+hola: "Hola", gracias: "Gracias por elegir Miski Samay Domo Boutique. Su reserva está confirmada.",
+canalLbl: "Canal", arecaLbl: "Código Areca", nroLbl: "N.º de reserva", lleg: "Llegada", sal: "Salida", noch: "Noches", nochesTxt: (n) => `${n} noche${n === 1 ? "" : "s"}`, titulo: "Confirmación de reserva", pdf: "Descargar PDF de la reserva", pdfWa: "Su confirmación con todos los detalles (PDF):", domo: "Domo", hues: "Huéspedes",
+tot: "Total", pag: "Pagado", sald: "Saldo", ci: (h) => `Check-in desde las ${h}.`, co: (h) => `Check-out hasta las ${h}.`,
+ubi: "Yanahuara, Urubamba, km 68 de la carretera Cusco–Urubamba–Ollantaytambo.",
+dud: (wa, mail) => `¿Dudas o su hora de llegada? Escríbanos${wa ? ` por WhatsApp al ${wa}` : " por WhatsApp"} o a ${mail}.`,
+adultos: (n) => `${n} adulto${n === 1 ? "" : "s"}`, ninos: (n) => `${n} niño${n === 1 ? "" : "s"}`,
+asunto: (ref) => `Confirmación de reserva ${ref} – Miski Samay Domo Boutique`,
+lbl: { directo: "Reserva", booking: "Reserva Booking.com", expedia: "Itinerario Expedia", airbnb: "Código Airbnb", agencia: "Voucher de agencia", google: "Reserva" },
+pol: {
+directo: "Cancelación gratis hasta 7 días antes de la llegada. Después se cobra el 100 %.",
+google: "Cancelación gratis hasta 7 días antes de la llegada. Después se cobra el 100 %.",
+booking: "Se aplica la política de cancelación de su reserva en Booking.com.",
+expedia: "Se aplica la política de cancelación de su itinerario en Expedia.",
+airbnb: "Se aplica la política de cancelación de Airbnb de su reserva.",
+agencia: "Condiciones según el acuerdo con su agencia.",
+},
+pago: {
+directo: "El saldo se paga en el hotel (efectivo, tarjeta o link de pago Culqi).",
+google: "Pago en el hotel o por link de pago Culqi.",
+booking: "Pago según su reserva en Booking.com (en el hotel o gestionado por Booking.com).",
+expedia: "Pago según su itinerario de Expedia. En el hotel solo se pagan consumos adicionales si su estadía ya fue pagada a Expedia.",
+airbnb: "El pago se realizó a través de Airbnb.",
+agencia: "El hospedaje lo factura la agencia. En el hotel solo se pagan consumos adicionales.",
+},
+},
+en: {
+hola: "Hello", gracias: "Thank you for choosing Miski Samay Domo Boutique. Your reservation is confirmed.",
+canalLbl: "Channel", arecaLbl: "Areca code", nroLbl: "Reservation no.", lleg: "Check-in", sal: "Check-out", noch: "Nights", nochesTxt: (n) => `${n} night${n === 1 ? "" : "s"}`, titulo: "Reservation confirmation", pdf: "Download reservation PDF", pdfWa: "Your confirmation with all the details (PDF):", domo: "Dome", hues: "Guests",
+tot: "Total", pag: "Paid", sald: "Balance", ci: (h) => `Check-in from ${h}.`, co: (h) => `Check-out until ${h}.`,
+ubi: "Yanahuara, Urubamba, km 68 of the Cusco–Urubamba–Ollantaytambo road.",
+dud: (wa, mail) => `Questions or arrival time? Message us${wa ? ` on WhatsApp at ${wa}` : " on WhatsApp"} or write to ${mail}.`,
+adultos: (n) => `${n} adult${n === 1 ? "" : "s"}`, ninos: (n) => `${n} child${n === 1 ? "" : "ren"}`,
+asunto: (ref) => `Reservation confirmation ${ref} – Miski Samay Domo Boutique`,
+lbl: { directo: "Booking", booking: "Booking.com reservation", expedia: "Expedia itinerary", airbnb: "Airbnb code", agencia: "Agency voucher", google: "Booking" },
+pol: {
+directo: "Free cancellation up to 7 days before arrival. After that, 100% is charged.",
+google: "Free cancellation up to 7 days before arrival. After that, 100% is charged.",
+booking: "The cancellation policy of your Booking.com reservation applies.",
+expedia: "The cancellation policy of your Expedia itinerary applies.",
+airbnb: "Your reservation's Airbnb cancellation policy applies.",
+agencia: "Conditions as agreed with your travel agency.",
+},
+pago: {
+directo: "The balance is paid at the hotel (cash, card or Culqi payment link).",
+google: "Pay at the hotel or by Culqi payment link.",
+booking: "Payment as shown in your Booking.com reservation (at the hotel or handled by Booking.com).",
+expedia: "Payment as shown in your Expedia itinerary. If your stay was paid to Expedia, only extras are paid at the hotel.",
+airbnb: "Payment was made through Airbnb.",
+agencia: "Accommodation is billed to the agency. Only extras are paid at the hotel.",
+},
+},
+};
+
+function fechaTexto(iso, lang) {
+if (!iso) return "—";
+const d = new Date(String(iso).slice(0, 10) + "T12:00:00");
+return d.toLocaleDateString(lang === "en" ? "en-US" : "es-PE", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+function noches(a, b) {
+return Math.max(0, Math.round((new Date(String(b).slice(0, 10)) - new Date(String(a).slice(0, 10))) / 86400000));
+}
+function num(v) { return v === null || v === undefined || v === "" ? null : Number(v); }
+function dinero(mon, v) { return `${mon === "PEN" ? "S/" : (mon || "USD")} ${Number(v).toFixed(2)}`; }
+function primerNombre(n) { return String(n || "").trim().split(/\s+/)[0] || ""; }
+// N.º de reserva DEL CANAL (Booking, Expedia, Airbnb...); para web directa
+// y Google es el de Areca. El código Areca se muestra aparte (para mapear).
+// Código Areca = id interno de la reserva en Areca (se muestran los 8 primeros caracteres)
+function refArecaDe(r) { return r.areca_id ? String(r.areca_id).slice(0, 8).toUpperCase() : ""; }
+function refDe(r, canal) {
+const k = canal || canalKey(r.areca_canal || r.canal_origen);
+// En reservas de OTA, Areca trae el n.º del canal en "reference" (ej. Booking 6885977884)
+if (!["directo", "google"].includes(k) && (r.areca_ref_canal || r.areca_referencia)) return String(r.areca_ref_canal || r.areca_referencia);
+if (r.areca_referencia && ["directo", "google"].includes(k)) return String(r.areca_referencia);
+if (r.aloha_codigo) return String(r.aloha_codigo);
+const b = String(r.booking_id_externo || "").replace(/^(areca|aloha):/i, "");
+// Los ids internos largos (iCal/UUID) no sirven como número de reserva
+return b.length > 20 || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(b) ? "" : b;
+}
+function telefonoWhatsapp(t) {
+let n = String(t || "").replace(/[^\d]/g, "");
+if (/^9\d{8}$/.test(n)) n = "51" + n; // celular peruano sin código de país
+return n;
+}
+function escapar(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function datosMensaje(r, canal, lang, ref) {
+const refAreca = refArecaDe(r);
+const t = TX[lang];
+const mon = r.areca_moneda || r.aloha_moneda || "USD";
+const total = num(r.areca_total) ?? num(r.aloha_total);
+const pagado = num(r.areca_pagado) ?? num(r.aloha_pagado);
+const saldo = num(r.areca_saldo) ?? (total != null && pagado != null ? total - pagado : null);
+const adultos = num(r.areca_adultos) ?? num(r.aloha_adultos);
+const ninos = num(r.areca_ninos) ?? num(r.aloha_ninos);
+const hues = [adultos ? t.adultos(adultos) : null, ninos ? t.ninos(ninos) : null].filter(Boolean).join(" · ");
+const domo = r.domo_codigo ? `${lang === "en" ? "Dome" : "Domo"} ${String(r.domo_codigo).replace(/\D/g, "") || r.domo_codigo}` : null;
+const montos = canal !== "agencia" && total != null;
+return { t, mon, total, pagado: pagado ?? 0, saldo: saldo ?? (total != null ? total - (pagado || 0) : null), hues, domo, montos,
+lbl: t.lbl[canal], ref, refAreca: refAreca && refAreca !== ref ? refAreca : "", llegada: fechaTexto(r.fecha_llegada, lang), salida: fechaTexto(r.fecha_salida, lang), n: noches(r.fecha_llegada, r.fecha_salida),
+lang, nombre: primerNombre(r.huesped), pol: t.pol[canal], pago: t.pago[canal], canalNombre: CANALES.find((c) => c.k === canal).n };
+}
+
+function datosServidor(m, texto) {
+const t = m.t;
+return {
+lang: m.lang, canalNombre: m.canalNombre, lbl: m.lbl, ref: m.ref,
+saludo: `${t.hola} ${m.nombre}, ${t.gracias.charAt(0).toLowerCase()}${t.gracias.slice(1)}`,
+filas: [[t.canalLbl, m.canalNombre], [t.arecaLbl, m.refAreca], [t.lleg, m.llegada], [t.sal, m.salida], [t.noch, String(m.n)], [t.domo, m.domo], [t.hues, m.hues]].filter((f) => f[1]),
+montos: m.montos ? [[t.tot, dinero(m.mon, m.total)], [t.pag, dinero(m.mon, m.pagado)], [t.sald, dinero(m.mon, m.saldo)]] : [],
+pago: m.pago, pol: m.pol,
+horario: t.ci(HOTEL.checkIn) + (HOTEL.checkOut ? " " + t.co(HOTEL.checkOut) : ""),
+ubi: t.ubi, dud: t.dud(HOTEL.whatsapp, HOTEL.correo),
+asunto: t.asunto(m.ref), texto, titulo: t.titulo, pdfLeyenda: t.pdf,
+};
+}
+
+function textoWhatsapp(m) {
+const t = m.t;
+const lineas = [
+`${t.hola} ${m.nombre} 🌿`,
+t.gracias,
+"",
+`${t.canalLbl}: ${m.canalNombre}`,
+`${m.lbl}: ${m.ref || "—"}`,
+m.refAreca ? `${t.arecaLbl}: ${m.refAreca}` : null,
+`${t.lleg}: ${m.llegada}`,
+`${t.sal}: ${m.salida} · ${t.nochesTxt(m.n)}`,
+[m.domo, m.hues].filter(Boolean).join(" · "),
+m.montos ? `${t.tot}: ${dinero(m.mon, m.total)} · ${t.pag}: ${dinero(m.mon, m.pagado)} · ${t.sald}: ${dinero(m.mon, m.saldo)}` : null,
+"",
+m.pago,
+m.pol,
+t.ci(HOTEL.checkIn) + (HOTEL.checkOut ? " " + t.co(HOTEL.checkOut) : ""),
+t.ubi,
+"",
+t.dud(HOTEL.whatsapp, HOTEL.correo),
+"Miski Samay Domo Boutique",
+];
+return lineas.filter((l) => l !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function Chip({ activo, onClick, children, chico }) {
+return (
+<button onClick={onClick} style={{
+background: activo ? T.gold : "transparent", color: activo ? T.bg : T.ivoryMuted,
+border: `1px solid ${activo ? T.gold : T.cardBorder}`, borderRadius: 16,
+padding: chico ? "3px 9px" : "6px 12px", fontSize: chico ? 11 : 12.5, fontWeight: activo ? 700 : 500, cursor: "pointer",
+}}>{children}</button>
+);
+}
+
+function Panel({ r, onCerrar, onEnviada }) {
+const canalReserva = canalKey(r.areca_canal || r.canal_origen);
+const [canal, setCanal] = useState(canalReserva);
+const [lang, setLang] = useState("es");
+const [ref, setRef] = useState(refDe(r));
+useEffect(() => { setRef(refDe(r, canal)); }, [canal]);
+const [tel, setTel] = useState(r.huesped_celular || "");
+const [para, setPara] = useState(r.huesped_email || "");
+const m = useMemo(() => datosMensaje(r, canal, lang, ref), [r, canal, lang, ref]);
+const [texto, setTexto] = useState("");
+useEffect(() => { setTexto(textoWhatsapp(m)); }, [m]);
+const [aviso, setAviso] = useState(null);
+const [enviando, setEnviando] = useState("");
+const [correoOk, setCorreoOk] = useState(true);
+useEffect(() => {
+fetch(`${API_BASE_URL}/api/confirmaciones/estado-correo`).then((x) => x.json()).then((d) => setCorreoOk(!!d.correoConfigurado)).catch(() => {});
+}, []);
+
+async function porWhatsapp() {
+const n = telefonoWhatsapp(tel);
+if (n.length < 8) { setAviso({ ok: false, txt: "Escribe el WhatsApp del huésped (con código de país si no es de Perú)." }); return; }
+// La ventana se abre al instante (si no, el navegador la bloquea) y luego se completa
+const win = window.open("", "_blank");
+setEnviando("wa");
+let final = texto;
+try {
+const resp = await fetch(`${API_BASE_URL}/api/reservas/${r.id}/confirmacion/enlace`, {
+method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ datos: datosServidor(m, texto) }),
+});
+const d = await resp.json();
+if (d.url) final = `${texto}\n\n📄 ${m.t.pdfWa}\n${d.url}`;
+} catch (_) {}
+const url = `https://wa.me/${n}?text=${encodeURIComponent(final)}`;
+if (win) win.location.href = url; else window.location.href = url;
+setEnviando("");
+setAviso({ ok: true, txt: "WhatsApp abierto con el mensaje y el enlace al PDF con el logo. Revisa y pulsa enviar." });
+onEnviada();
+}
+
+async function porCorreo() {
+if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(para.trim())) { setAviso({ ok: false, txt: "Escribe el correo del huésped." }); return; }
+setEnviando("correo");
+try {
+const resp = await fetch(`${API_BASE_URL}/api/reservas/${r.id}/confirmacion/correo`, {
+method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ para: para.trim(), datos: datosServidor(m, texto) }),
+});
+const d = await resp.json();
+if (d.ok) { setAviso({ ok: true, txt: `✓ Correo enviado a ${d.para} con el logo y el PDF de la reserva (copia a administración).` }); onEnviada(); }
+else setAviso({ ok: false, txt: d.error || "No se pudo enviar el correo." });
+} catch (_) { setAviso({ ok: false, txt: "No se pudo conectar con el servidor." }); }
+setEnviando("");
+}
+
+const esOta = ["booking", "expedia", "airbnb"].includes(canal);
+const inputStyle = { background: T.bg, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "8px 10px", fontSize: 13, width: "100%" };
+
+return (
+<div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "grid", placeItems: "center", padding: 12, zIndex: 10 }} onClick={onCerrar}>
+<div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(760px, 100%)", maxHeight: "92vh", overflow: "auto" }}>
+<div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
+<div>
+<div style={{ fontSize: 17, fontWeight: 700 }}>✉️ Confirmación — {r.huesped}</div>
+<div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}>{fechaTexto(r.fecha_llegada, "es")} → {fechaTexto(r.fecha_salida, "es")}{r.domo_codigo ? ` · ${r.domo_codigo}` : ""}</div>
+</div>
+<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 20, cursor: "pointer" }} aria-label="Cerrar">×</button>
+</div>
+
+<div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+<span style={{ fontSize: 12, color: T.ivoryMuted }}>Canal de la reserva:</span>
+<span style={{ background: T.gold, color: T.bg, borderRadius: 16, padding: "6px 14px", fontSize: 13, fontWeight: 700 }}>{CANALES.find((c) => c.k === canal).n}</span>
+{canal !== canalReserva && <Chip chico onClick={() => setCanal(canalReserva)}>volver a {CANALES.find((c) => c.k === canalReserva).n}</Chip>}
+</div>
+<div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+<span style={{ fontSize: 11, color: T.ivoryMuted }}>¿No es correcto? Cambiar a:</span>
+{CANALES.filter((c) => c.k !== canal).map((c) => <Chip key={c.k} chico onClick={() => setCanal(c.k)}>{c.n}</Chip>)}
+</div>
+
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginTop: 14 }}>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>N.º de reserva ({CANALES.find((c) => c.k === canal).n})
+<input style={{ ...inputStyle, marginTop: 4 }} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Ej. 5123456789" /></label>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Código Areca
+<input style={{ ...inputStyle, marginTop: 4, color: T.ivoryMuted }} value={refArecaDe(r) || "—"} readOnly /></label>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>WhatsApp del huésped
+<input style={{ ...inputStyle, marginTop: 4 }} value={tel} onChange={(e) => setTel(e.target.value)} placeholder="+1 555 123 4567" /></label>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Correo del huésped
+<input style={{ ...inputStyle, marginTop: 4 }} type="email" value={para} onChange={(e) => setPara(e.target.value)} placeholder="correo@ejemplo.com" /></label>
+<div style={{ fontSize: 11.5, color: T.ivoryMuted }}>Idioma
+<div style={{ display: "flex", gap: 6, marginTop: 6 }}><Chip activo={lang === "es"} onClick={() => setLang("es")}>Español</Chip><Chip activo={lang === "en"} onClick={() => setLang("en")}>English</Chip></div></div>
+</div>
+
+<div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 14, marginBottom: 4 }}>Mensaje (puedes editarlo antes de enviar)</div>
+<textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={13} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.45, resize: "vertical" }} />
+
+{esOta && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>Ojo: en {m.canalNombre} el correo del huésped suele ser uno oculto de la plataforma; igual llega al huésped.</div>}
+{!correoOk && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>El envío por correo aún no está activo: falta poner la clave del correo del hotel en Railway.</div>}
+
+<div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+<button onClick={porWhatsapp} disabled={!!enviando} style={{ flex: "1 1 200px", background: T.wa, color: "#06240f", border: "none", borderRadius: 10, padding: "12px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", opacity: enviando ? 0.7 : 1 }}>
+{enviando === "wa" ? "Preparando..." : "Enviar por WhatsApp"}</button>
+<button onClick={porCorreo} disabled={!!enviando} style={{ flex: "1 1 200px", background: T.gold, color: T.bg, border: "none", borderRadius: 10, padding: "12px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", opacity: enviando ? 0.7 : 1 }}>
+{enviando === "correo" ? "Enviando..." : "Enviar por correo (con logo y PDF)"}</button>
+</div>
+{aviso && <div style={{ fontSize: 12.5, color: aviso.ok ? T.green : "#D98A7D", marginTop: 10 }}>{aviso.txt}</div>}
+</div>
+</div>
+);
+}
+
+const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"];
+function hoyLima() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }); }
+function fechaCorta(iso) {
+if (!iso) return "—";
+return new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "2-digit", month: "short" });
+}
+function normal(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+function estadoPago(r) {
+const total = num(r.areca_total) ?? num(r.aloha_total);
+const pagado = num(r.areca_pagado) ?? num(r.aloha_pagado);
+const saldo = num(r.areca_saldo) ?? (total != null && pagado != null ? total - pagado : null);
+if (total == null || pagado == null) return { txt: "Sin dato", color: T.ivoryMuted, total, pagado, saldo };
+if (pagado <= 0) return { txt: "Sin pago", color: "#D98A7D", total, pagado, saldo };
+if (saldo != null && saldo > 0.009) return { txt: "Parcial", color: T.amber, total, pagado, saldo };
+return { txt: "Pagado", color: T.green, total, pagado, saldo };
+}
+
+function Reservas() {
+const hoy = hoyLima();
+const [anio, setAnio] = useState(Number(hoy.slice(0, 4)));
+const [mes, setMes] = useState(Number(hoy.slice(5, 7)));
+const [por, setPor] = useState("reserva");
+const [canalF, setCanalF] = useState("todos");
+const [confF, setConfF] = useState("todas");
+const [verCanceladas, setVerCanceladas] = useState(false);
+const [buscar, setBuscar] = useState("");
+const [lista, setLista] = useState(null);
+const [error, setError] = useState("");
+const [abierta, setAbierta] = useState(null);
+
+function cargar() {
+setError("");
+fetch(`${API_BASE_URL}/api/reservas-lista?anio=${anio}&mes=${mes}&por=${por}`).then((r) => r.json()).then((d) => {
+if (Array.isArray(d)) setLista(d); else { setLista([]); setError(d.error || "No se pudo cargar"); }
+}).catch(() => { setLista([]); setError("No se pudo conectar con el backend."); });
+}
+useEffect(() => { setLista(null); cargar(); }, [anio, mes, por]);
+
+const base = (lista || []).filter((r) => verCanceladas || r.estado !== "cancelada");
+const filas = base.filter((r) => {
+const k = canalKey(r.areca_canal || r.canal_origen);
+if (canalF !== "todos" && k !== canalF) return false;
+if (confF === "pendientes" && r.confirmacion_enviada_en) return false;
+if (confF === "confirmadas" && !r.confirmacion_enviada_en) return false;
+if (buscar.trim()) {
+const q = normal(buscar);
+const enTexto = normal([r.huesped, r.domo_codigo, refDe(r), refArecaDe(r), r.huesped_email].join(" "));
+if (!enTexto.includes(q)) return false;
+}
+return true;
+});
+const confirmadas = base.filter((r) => r.confirmacion_enviada_en).length;
+const porCanal = CANALES.map((c) => ({ ...c, n: base.filter((r) => canalKey(r.areca_canal || r.canal_origen) === c.k).length })).filter((c) => c.n > 0);
+const th = { textAlign: "left", padding: "10px 8px", fontSize: 11.5, color: T.ivoryMuted, fontWeight: 600, borderBottom: `1px solid ${T.cardBorder}`, whiteSpace: "nowrap", position: "sticky", top: 0, background: T.card };
+const td = { padding: "9px 8px", fontSize: 12.5, borderBottom: `1px solid ${T.cardBorder}`, verticalAlign: "top" };
+const sel = { background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "8px 10px", fontSize: 13 };
+const anios = []; for (let a = Number(hoy.slice(0, 4)) - 1; a <= Number(hoy.slice(0, 4)) + 2; a++) anios.push(a);
+
+return (
+<div style={{ minHeight: "100vh", background: T.bg, color: T.ivory, padding: "24px 20px" }}>
+<div style={{ maxWidth: 1400, margin: "0 auto" }}>
+<div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+<div>
+<div style={{ fontSize: 22, fontWeight: 800 }}>📒 Reservas</div>
+<div style={{ color: T.ivoryMuted, fontSize: 12.5, marginTop: 2 }}>Todas las reservas del mes, con su canal, pago y confirmación. Las más nuevas arriba.</div>
+</div>
+<a href="index.html" style={{ color: T.ivoryMuted, fontSize: 13, textDecoration: "none" }}>← Volver al panel</a>
+</div>
+
+<div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginTop: 16 }}>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Año<br /><select style={sel} value={anio} onChange={(e) => setAnio(Number(e.target.value))}>{anios.map((a) => <option key={a} value={a}>{a}</option>)}</select></label>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Mes<br /><select style={sel} value={mes} onChange={(e) => setMes(Number(e.target.value))}>{MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
+<div style={{ fontSize: 11.5, color: T.ivoryMuted }}>Ver por<br />
+<div style={{ display: "flex", gap: 6, marginTop: 3 }}><Chip activo={por === "reserva"} onClick={() => setPor("reserva")}>Fecha de reserva</Chip><Chip activo={por === "llegada"} onClick={() => setPor("llegada")}>Fecha de llegada</Chip></div></div>
+<input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="🔍 Buscar huésped, domo, n.º de reserva..." style={{ ...sel, flex: "1 1 240px" }} />
+</div>
+
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginTop: 14 }}>
+{[[base.length, "reservas del mes", T.ivory], [confirmadas, "confirmadas", T.green], [base.length - confirmadas, "por confirmar", T.amber]].map(([n, l, c]) => (
+<div key={l} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "12px 14px", textAlign: "center" }}>
+<div style={{ fontSize: 22, fontWeight: 800, color: c }}>{n}</div><div style={{ fontSize: 11.5, color: T.ivoryMuted }}>{l}</div></div>
+))}
+</div>
+
+<div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12, alignItems: "center" }}>
+<span style={{ fontSize: 11.5, color: T.ivoryMuted }}>Canal:</span>
+<Chip chico activo={canalF === "todos"} onClick={() => setCanalF("todos")}>Todos ({base.length})</Chip>
+{porCanal.map((c) => <Chip chico key={c.k} activo={canalF === c.k} onClick={() => setCanalF(c.k)}>{c.n === 1 ? c.n : c.n} · {CANALES.find((x) => x.k === c.k).n}</Chip>)}
+<span style={{ fontSize: 11.5, color: T.ivoryMuted, marginLeft: 10 }}>Confirmación:</span>
+<Chip chico activo={confF === "todas"} onClick={() => setConfF("todas")}>Todas</Chip>
+<Chip chico activo={confF === "pendientes"} onClick={() => setConfF("pendientes")}>Por confirmar</Chip>
+<Chip chico activo={confF === "confirmadas"} onClick={() => setConfF("confirmadas")}>Confirmadas</Chip>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted, marginLeft: 10 }}><input type="checkbox" checked={verCanceladas} onChange={(e) => setVerCanceladas(e.target.checked)} /> Ver canceladas</label>
+</div>
+
+{error && <div style={{ color: "#D98A7D", fontSize: 13, marginTop: 10 }}>{error}</div>}
+<div style={{ marginTop: 12, background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflow: "auto", maxHeight: "70vh" }}>
+{lista === null ? <div style={{ padding: 20, color: T.ivoryMuted }}>Cargando reservas...</div> : filas.length === 0 ? (
+<div style={{ padding: 30, color: T.ivoryMuted, textAlign: "center" }}>No hay reservas con esos filtros.</div>
+) : (
+<table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1150 }}>
+<thead><tr>
+{["F. reserva", "Huésped", "Canal", "N.º reserva", "Domo", "Llegada", "Salida", "Noches", "Pax", "Total", "Pagado", "Saldo", "Confirmada", "Enviar"].map((h) => <th key={h} style={th}>{h}</th>)}
+</tr></thead>
+<tbody>
+{filas.map((r) => {
+const p = estadoPago(r);
+const mon = r.areca_moneda || r.aloha_moneda || "USD";
+const k = canalKey(r.areca_canal || r.canal_origen);
+const pax = (num(r.areca_adultos) ?? num(r.aloha_adultos) ?? 0) + (num(r.areca_ninos) ?? num(r.aloha_ninos) ?? 0);
+const cancelada = r.estado === "cancelada";
+return (
+<tr key={r.id} style={{ opacity: cancelada ? 0.5 : 1 }}>
+<td style={td}>{fechaCorta(r.fecha_reserva)}</td>
+<td style={td}><div style={{ fontWeight: 600 }}>{r.huesped || "Sin nombre"}{cancelada ? " (cancelada)" : ""}</div>
+<div style={{ fontSize: 11, color: T.ivoryMuted }}>{[r.huesped_pais, r.huesped_celular, r.huesped_email].filter(Boolean).join(" · ")}</div></td>
+<td style={td}>{CANALES.find((c) => c.k === k).n}</td>
+<td style={td}><div>{refDe(r) || "—"}</div>{refArecaDe(r) && <div style={{ fontSize: 10.5, color: T.ivoryMuted }}>Areca {refArecaDe(r)}</div>}</td>
+<td style={td}>{r.domo_codigo || "—"}</td>
+<td style={td}>{fechaCorta(r.fecha_llegada)}</td>
+<td style={td}>{fechaCorta(r.fecha_salida)}</td>
+<td style={td}>{noches(r.fecha_llegada, r.fecha_salida)}</td>
+<td style={td}>{pax || "—"}</td>
+<td style={td}>{p.total != null ? dinero(mon, p.total) : "—"}</td>
+<td style={td}>{p.pagado != null ? dinero(mon, p.pagado) : "—"}</td>
+<td style={td}><div>{p.saldo != null ? dinero(mon, p.saldo) : "—"}</div><div style={{ fontSize: 10.5, color: p.color, fontWeight: 700 }}>{p.txt}</div></td>
+<td style={td}>{r.confirmacion_enviada_en
+? <span style={{ color: T.green, fontWeight: 700 }}>✓ {new Date(r.confirmacion_enviada_en).toLocaleDateString("es-PE", { day: "2-digit", month: "short" })}<div style={{ fontSize: 10.5, color: T.ivoryMuted, fontWeight: 400 }}>{r.confirmacion_canal_envio === "correo" ? "por correo" : r.confirmacion_canal_envio === "whatsapp" ? "por WhatsApp" : ""}</div></span>
+: <span style={{ color: T.amber }}>Pendiente</span>}</td>
+<td style={td}>{!cancelada && <button onClick={() => setAbierta(r)} style={{ background: r.confirmacion_enviada_en ? "transparent" : T.gold, color: r.confirmacion_enviada_en ? T.ivory : T.bg, border: r.confirmacion_enviada_en ? `1px solid ${T.cardBorder}` : "none", borderRadius: 8, padding: "6px 10px", fontWeight: 700, fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" }}>
+{r.confirmacion_enviada_en ? "Reenviar" : "✉️ Enviar"}</button>}</td>
+</tr>
+);
+})}
+</tbody>
+</table>
+)}
+</div>
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 8 }}>La fecha de reserva viene de Areca (o de Aloha en las antiguas). Si no se conoce, se usa la de llegada.</div>
+</div>
+{abierta && <Panel r={abierta} onCerrar={() => setAbierta(null)} onEnviada={cargar} />}
+</div>
+);
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<Reservas />);
+
+</script>
+</body>
+</html>
