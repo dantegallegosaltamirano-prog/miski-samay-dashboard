@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Miski Samay — Confirmaciones de reserva</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
+textarea:focus, input:focus, button:focus-visible { outline: 2px solid #C9A24B; outline-offset: 1px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+// =====================================================================
+// CONFIRMACIONES DE RESERVA (17 dic, pedido de Dante)
+// Lista de reservas próximas. En cada una, "Enviar confirmación" arma el
+// mensaje del canal con el que reservó (Booking, Expedia, Airbnb, agencia,
+// Google o web directa). Los demás canales quedan como opciones pequeñas
+// por si el canal está mal. Se envía por WhatsApp (texto listo) o se copia
+// el correo con el logo para pegarlo en el correo. Nada se envía solo.
+// =====================================================================
+const { useState, useEffect, useMemo } = React;
+
+const T = {
+bg: "#0E0D0F", card: "#1C1A20", cardBorder: "#2A2730",
+gold: "#C9A24B", ivory: "#EFEAE1", ivoryMuted: "#9B968E",
+green: "#6B8F71", red: "#A83E32", amber: "#B8873B", wa: "#25D366",
+};
+const API_BASE_URL = "https://miski-samay-backend-production.up.railway.app";
+const LOGO_URL = "https://dantegallegosaltamirano-prog.github.io/miski-samay-dashboard/icon-192.png";
+
+// Datos del hotel que van en el mensaje. Si quedan en null, no se muestran.
+const HOTEL = {
+checkIn: "14:00",
+checkOut: null,            // ej. "11:00" (por confirmar con Dante)
+whatsapp: null,            // ej. "+51 9XX XXX XXX" (por confirmar con Dante)
+correo: "administracion@miskisamay.com",
+web: "miskisamay.com",
+};
+
+const CANALES = [
+{ k: "directo", n: "Web directa" },
+{ k: "booking", n: "Booking.com" },
+{ k: "expedia", n: "Expedia" },
+{ k: "airbnb", n: "Airbnb" },
+{ k: "agencia", n: "Agencia" },
+{ k: "google", n: "Google" },
+];
+function canalKey(txt) {
+const t = String(txt || "").toLowerCase();
+if (t.includes("booking")) return "booking";
+if (t.includes("expedia")) return "expedia";
+if (t.includes("airbnb")) return "airbnb";
+if (t.includes("hyper") || t.includes("lima") || t.includes("agencia")) return "agencia";
+if (t.includes("google")) return "google";
+return "directo";
+}
+
+const TX = {
+es: {
+hola: "Hola", gracias: "Gracias por elegir Miski Samay Domo Boutique. Su reserva está confirmada.",
+lleg: "Llegada", sal: "Salida", noch: "Noches", domo: "Domo", hues: "Huéspedes",
+tot: "Total", pag: "Pagado", sald: "Saldo", ci: (h) => `Check-in desde las ${h}.`, co: (h) => `Check-out hasta las ${h}.`,
+ubi: "Yanahuara, Urubamba, km 68 de la carretera Cusco–Urubamba–Ollantaytambo.",
+dud: (wa, mail) => `¿Dudas o su hora de llegada? Escríbanos${wa ? ` por WhatsApp al ${wa}` : " por WhatsApp"} o a ${mail}.`,
+adultos: (n) => `${n} adulto${n === 1 ? "" : "s"}`, ninos: (n) => `${n} niño${n === 1 ? "" : "s"}`,
+asunto: (ref) => `Confirmación de reserva ${ref} – Miski Samay Domo Boutique`,
+lbl: { directo: "Reserva", booking: "Reserva Booking.com", expedia: "Itinerario Expedia", airbnb: "Código Airbnb", agencia: "Voucher de agencia", google: "Reserva" },
+pol: {
+directo: "Cancelación gratis hasta 7 días antes de la llegada. Después se cobra el 100 %.",
+google: "Cancelación gratis hasta 7 días antes de la llegada. Después se cobra el 100 %.",
+booking: "Se aplica la política de cancelación de su reserva en Booking.com.",
+expedia: "Se aplica la política de cancelación de su itinerario en Expedia.",
+airbnb: "Se aplica la política de cancelación de Airbnb de su reserva.",
+agencia: "Condiciones según el acuerdo con su agencia.",
+},
+pago: {
+directo: "El saldo se paga en el hotel (efectivo, tarjeta o link de pago Culqi).",
+google: "Pago en el hotel o por link de pago Culqi.",
+booking: "Pago según su reserva en Booking.com (en el hotel o gestionado por Booking.com).",
+expedia: "Pago según su itinerario de Expedia. En el hotel solo se pagan consumos adicionales si su estadía ya fue pagada a Expedia.",
+airbnb: "El pago se realizó a través de Airbnb.",
+agencia: "El hospedaje lo factura la agencia. En el hotel solo se pagan consumos adicionales.",
+},
+},
+en: {
+hola: "Hello", gracias: "Thank you for choosing Miski Samay Domo Boutique. Your reservation is confirmed.",
+lleg: "Check-in", sal: "Check-out", noch: "Nights", domo: "Dome", hues: "Guests",
+tot: "Total", pag: "Paid", sald: "Balance", ci: (h) => `Check-in from ${h}.`, co: (h) => `Check-out until ${h}.`,
+ubi: "Yanahuara, Urubamba, km 68 of the Cusco–Urubamba–Ollantaytambo road.",
+dud: (wa, mail) => `Questions or arrival time? Message us${wa ? ` on WhatsApp at ${wa}` : " on WhatsApp"} or write to ${mail}.`,
+adultos: (n) => `${n} adult${n === 1 ? "" : "s"}`, ninos: (n) => `${n} child${n === 1 ? "" : "ren"}`,
+asunto: (ref) => `Reservation confirmation ${ref} – Miski Samay Domo Boutique`,
+lbl: { directo: "Booking", booking: "Booking.com reservation", expedia: "Expedia itinerary", airbnb: "Airbnb code", agencia: "Agency voucher", google: "Booking" },
+pol: {
+directo: "Free cancellation up to 7 days before arrival. After that, 100% is charged.",
+google: "Free cancellation up to 7 days before arrival. After that, 100% is charged.",
+booking: "The cancellation policy of your Booking.com reservation applies.",
+expedia: "The cancellation policy of your Expedia itinerary applies.",
+airbnb: "Your reservation's Airbnb cancellation policy applies.",
+agencia: "Conditions as agreed with your travel agency.",
+},
+pago: {
+directo: "The balance is paid at the hotel (cash, card or Culqi payment link).",
+google: "Pay at the hotel or by Culqi payment link.",
+booking: "Payment as shown in your Booking.com reservation (at the hotel or handled by Booking.com).",
+expedia: "Payment as shown in your Expedia itinerary. If your stay was paid to Expedia, only extras are paid at the hotel.",
+airbnb: "Payment was made through Airbnb.",
+agencia: "Accommodation is billed to the agency. Only extras are paid at the hotel.",
+},
+},
+};
+
+function fechaTexto(iso, lang) {
+if (!iso) return "—";
+const d = new Date(String(iso).slice(0, 10) + "T12:00:00");
+return d.toLocaleDateString(lang === "en" ? "en-US" : "es-PE", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+function noches(a, b) {
+return Math.max(0, Math.round((new Date(String(b).slice(0, 10)) - new Date(String(a).slice(0, 10))) / 86400000));
+}
+function num(v) { return v === null || v === undefined || v === "" ? null : Number(v); }
+function dinero(mon, v) { return `${mon === "PEN" ? "S/" : (mon || "USD")} ${Number(v).toFixed(2)}`; }
+function primerNombre(n) { return String(n || "").trim().split(/\s+/)[0] || ""; }
+function refDe(r) {
+if (r.areca_referencia) return String(r.areca_referencia);
+if (r.aloha_codigo) return String(r.aloha_codigo);
+const b = String(r.booking_id_externo || "");
+return b.replace(/^(areca|aloha):/i, "");
+}
+function telefonoWhatsapp(t) { return String(t || "").replace(/[^\d]/g, ""); }
+function escapar(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function datosMensaje(r, canal, lang, ref) {
+const t = TX[lang];
+const mon = r.areca_moneda || r.aloha_moneda || "USD";
+const total = num(r.areca_total) ?? num(r.aloha_total);
+const pagado = num(r.areca_pagado) ?? num(r.aloha_pagado);
+const saldo = num(r.areca_saldo) ?? (total != null && pagado != null ? total - pagado : null);
+const adultos = num(r.areca_adultos) ?? num(r.aloha_adultos);
+const ninos = num(r.areca_ninos) ?? num(r.aloha_ninos);
+const hues = [adultos ? t.adultos(adultos) : null, ninos ? t.ninos(ninos) : null].filter(Boolean).join(" · ");
+const domo = r.domo_codigo ? `${lang === "en" ? "Dome" : "Domo"} ${String(r.domo_codigo).replace(/\D/g, "") || r.domo_codigo}` : null;
+const montos = canal !== "agencia" && total != null;
+return { t, mon, total, pagado: pagado ?? 0, saldo: saldo ?? (total != null ? total - (pagado || 0) : null), hues, domo, montos,
+lbl: t.lbl[canal], ref, llegada: fechaTexto(r.fecha_llegada, lang), salida: fechaTexto(r.fecha_salida, lang), n: noches(r.fecha_llegada, r.fecha_salida),
+nombre: primerNombre(r.huesped), pol: t.pol[canal], pago: t.pago[canal], canalNombre: CANALES.find((c) => c.k === canal).n };
+}
+
+function textoWhatsapp(m) {
+const t = m.t;
+const lineas = [
+`${t.hola} ${m.nombre} 🌿`,
+t.gracias,
+"",
+`${m.lbl}: ${m.ref} (${m.canalNombre})`,
+`${t.lleg}: ${m.llegada}`,
+`${t.sal}: ${m.salida} · ${m.n} ${t.noch.toLowerCase()}`,
+[m.domo, m.hues].filter(Boolean).join(" · "),
+m.montos ? `${t.tot}: ${dinero(m.mon, m.total)} · ${t.pag}: ${dinero(m.mon, m.pagado)} · ${t.sald}: ${dinero(m.mon, m.saldo)}` : null,
+"",
+m.pago,
+m.pol,
+t.ci(HOTEL.checkIn) + (HOTEL.checkOut ? " " + t.co(HOTEL.checkOut) : ""),
+t.ubi,
+"",
+t.dud(HOTEL.whatsapp, HOTEL.correo),
+"Miski Samay Domo Boutique",
+];
+return lineas.filter((l) => l !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function htmlCorreo(m) {
+const t = m.t;
+const fila = (a, b) => b ? `<tr><td style="padding:4px 16px 4px 0;color:#6d665c">${escapar(a)}</td><td style="padding:4px 0"><b>${escapar(b)}</b></td></tr>` : "";
+const montos = m.montos ? `<table style="border-collapse:collapse;margin:8px 0 14px"><tr>
+<td style="border:1px solid #e4dccd;padding:8px 12px"><div style="color:#6d665c;font-size:12px">${t.tot}</div><b>${escapar(dinero(m.mon, m.total))}</b></td>
+<td style="border:1px solid #e4dccd;padding:8px 12px"><div style="color:#6d665c;font-size:12px">${t.pag}</div><b>${escapar(dinero(m.mon, m.pagado))}</b></td>
+<td style="border:1px solid #e4dccd;padding:8px 12px"><div style="color:#6d665c;font-size:12px">${t.sald}</div><b>${escapar(dinero(m.mon, m.saldo))}</b></td></tr></table>` : "";
+return `<div style="font-family:Arial,sans-serif;max-width:600px;color:#1b1915;border:1px solid #e4dccd;border-radius:10px;overflow:hidden">
+<div style="background:#0e0d0f;text-align:center;padding:22px 12px"><img src="${LOGO_URL}" width="96" height="96" alt="Miski Samay"><div style="color:#e8c878;font-size:22px;margin-top:6px;font-family:Georgia,serif">Miski Samay · Domo Boutique</div></div>
+<div style="padding:20px 24px">
+<div style="display:inline-block;background:#f4efe6;border:1px solid #e4dccd;border-radius:12px;padding:3px 10px;font-size:12px">${escapar(m.canalNombre)}</div>
+<div style="font-size:24px;font-family:Georgia,serif;margin:10px 0 4px">${escapar(m.lbl)} ${escapar(m.ref)}</div>
+<p>${escapar(t.hola)} ${escapar(m.nombre)}, ${escapar(t.gracias)}</p>
+<table style="border-collapse:collapse;margin:10px 0">${fila(t.lleg, m.llegada)}${fila(t.sal, m.salida)}${fila(t.noch, String(m.n))}${fila(t.domo, m.domo)}${fila(t.hues, m.hues)}</table>
+${montos}
+<div style="background:#f8f4ec;border-radius:8px;padding:10px 12px;font-size:14px">${escapar(m.pago)}<br>${escapar(m.pol)}</div>
+<p>${escapar(t.ci(HOTEL.checkIn))}${HOTEL.checkOut ? " " + escapar(t.co(HOTEL.checkOut)) : ""}<br>${escapar(t.ubi)}</p>
+<p>${escapar(t.dud(HOTEL.whatsapp, HOTEL.correo))}</p></div>
+<div style="border-top:1px solid #e4dccd;padding:12px;font-size:12px;color:#6d665c;text-align:center">SETUMIS S.R.L. · RUC 20605979034 · ${HOTEL.web}</div></div>`;
+}
+
+function Chip({ activo, onClick, children, chico }) {
+return (
+<button onClick={onClick} style={{
+background: activo ? T.gold : "transparent", color: activo ? T.bg : T.ivoryMuted,
+border: `1px solid ${activo ? T.gold : T.cardBorder}`, borderRadius: 16,
+padding: chico ? "3px 9px" : "6px 12px", fontSize: chico ? 11 : 12.5, fontWeight: activo ? 700 : 500, cursor: "pointer",
+}}>{children}</button>
+);
+}
+
+function Panel({ r, onCerrar, onEnviada }) {
+const canalReserva = canalKey(r.areca_canal || r.canal_origen);
+const [canal, setCanal] = useState(canalReserva);
+const [lang, setLang] = useState("es");
+const [ref, setRef] = useState(refDe(r));
+const [tel, setTel] = useState(r.huesped_celular || "");
+const m = useMemo(() => datosMensaje(r, canal, lang, ref), [r, canal, lang, ref]);
+const [texto, setTexto] = useState("");
+useEffect(() => { setTexto(textoWhatsapp(m)); }, [m]);
+const [aviso, setAviso] = useState("");
+
+async function registrar(medio) {
+try { await fetch(`${API_BASE_URL}/api/reservas/${r.id}/confirmacion-enviada`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ medio }) }); onEnviada(); } catch (_) {}
+}
+function porWhatsapp() {
+const n = telefonoWhatsapp(tel);
+window.open(`https://wa.me/${n}?text=${encodeURIComponent(texto)}`, "_blank");
+registrar("whatsapp");
+}
+async function copiarCorreo() {
+const html = htmlCorreo(m);
+try {
+if (window.ClipboardItem) {
+await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([texto], { type: "text/plain" }) })]);
+} else { await navigator.clipboard.writeText(texto); }
+setAviso("Correo copiado con el logo. Pégalo en un correo nuevo (Ctrl+V).");
+} catch (_) { setAviso("No se pudo copiar. Selecciona el texto y cópialo a mano."); }
+}
+function abrirCorreo() {
+window.location.href = `mailto:${encodeURIComponent(r.huesped_email || "")}?subject=${encodeURIComponent(m.t.asunto(ref))}`;
+registrar("correo");
+}
+async function copiarTexto() {
+try { await navigator.clipboard.writeText(texto); setAviso("Texto copiado. Pégalo en la mensajería de " + m.canalNombre + "."); registrar("ota"); }
+catch (_) { setAviso("No se pudo copiar."); }
+}
+const esOta = ["booking", "expedia", "airbnb"].includes(canal);
+const inputStyle = { background: T.bg, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "8px 10px", fontSize: 13, width: "100%" };
+
+return (
+<div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "grid", placeItems: "center", padding: 12, zIndex: 10 }} onClick={onCerrar}>
+<div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(760px, 100%)", maxHeight: "92vh", overflow: "auto" }}>
+<div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
+<div>
+<div style={{ fontSize: 17, fontWeight: 700 }}>✉️ Confirmación — {r.huesped}</div>
+<div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}>{fechaTexto(r.fecha_llegada, "es")} → {fechaTexto(r.fecha_salida, "es")}{r.domo_codigo ? ` · ${r.domo_codigo}` : ""}</div>
+</div>
+<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 20, cursor: "pointer" }} aria-label="Cerrar">×</button>
+</div>
+
+<div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+<span style={{ fontSize: 12, color: T.ivoryMuted }}>Canal de la reserva:</span>
+<span style={{ background: T.gold, color: T.bg, borderRadius: 16, padding: "6px 14px", fontSize: 13, fontWeight: 700 }}>{CANALES.find((c) => c.k === canal).n}</span>
+{canal !== canalReserva && <Chip chico onClick={() => setCanal(canalReserva)}>volver a {CANALES.find((c) => c.k === canalReserva).n}</Chip>}
+</div>
+<div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+<span style={{ fontSize: 11, color: T.ivoryMuted }}>¿No es correcto? Cambiar a:</span>
+{CANALES.filter((c) => c.k !== canal).map((c) => <Chip key={c.k} chico onClick={() => setCanal(c.k)}>{c.n}</Chip>)}
+</div>
+
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginTop: 14 }}>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>N.º de reserva
+<input style={{ ...inputStyle, marginTop: 4 }} value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted }}>WhatsApp del huésped
+<input style={{ ...inputStyle, marginTop: 4 }} value={tel} onChange={(e) => setTel(e.target.value)} placeholder="+1 555 123 4567" /></label>
+<div style={{ fontSize: 11.5, color: T.ivoryMuted }}>Idioma
+<div style={{ display: "flex", gap: 6, marginTop: 6 }}><Chip activo={lang === "es"} onClick={() => setLang("es")}>Español</Chip><Chip activo={lang === "en"} onClick={() => setLang("en")}>English</Chip></div></div>
+</div>
+
+<div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 14, marginBottom: 4 }}>Mensaje (puedes editarlo antes de enviar)</div>
+<textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={14} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.45, resize: "vertical" }} />
+
+{esOta && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>Para {m.canalNombre} conviene enviarlo por su mensajería (oculta el correo y teléfono real del huésped): usa "Copiar texto".</div>}
+
+<div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+<button onClick={porWhatsapp} style={{ background: T.wa, color: "#06240f", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Enviar por WhatsApp</button>
+<button onClick={copiarCorreo} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Copiar correo con logo</button>
+<button onClick={abrirCorreo} disabled={!r.huesped_email} title={r.huesped_email || "La reserva no tiene correo"} style={{ background: "transparent", color: r.huesped_email ? T.ivory : T.ivoryMuted, border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: "10px 16px", fontSize: 13.5, cursor: r.huesped_email ? "pointer" : "default" }}>Abrir correo{r.huesped_email ? ` (${r.huesped_email})` : ""}</button>
+<button onClick={copiarTexto} style={{ background: "transparent", color: T.ivory, border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: "10px 16px", fontSize: 13.5, cursor: "pointer" }}>Copiar texto</button>
+</div>
+{aviso && <div style={{ fontSize: 12, color: T.green, marginTop: 8 }}>{aviso}</div>}
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 10 }}>Correo: pulsa "Copiar correo con logo", luego "Abrir correo" y pega con Ctrl+V en el cuerpo.</div>
+</div>
+</div>
+);
+}
+
+function Confirmaciones() {
+const [lista, setLista] = useState(null);
+const [error, setError] = useState("");
+const [abierta, setAbierta] = useState(null);
+const [filtro, setFiltro] = useState("pendientes");
+
+function cargar() {
+fetch(`${API_BASE_URL}/api/confirmaciones?dias=120`).then((r) => r.json()).then((d) => {
+if (Array.isArray(d)) { setLista(d); setError(""); } else { setLista([]); setError(d.error || "No se pudo cargar"); }
+}).catch(() => { setLista([]); setError("No se pudo conectar con el backend."); });
+}
+useEffect(cargar, []);
+
+const visibles = (lista || []).filter((r) => filtro === "todas" || !r.confirmacion_enviada_en);
+return (
+<div style={{ minHeight: "100vh", background: T.bg, color: T.ivory, padding: "24px 20px" }}>
+<div style={{ maxWidth: 1100, margin: "0 auto" }}>
+<a href="index.html" style={{ color: T.ivoryMuted, fontSize: 13, textDecoration: "none" }}>← Volver al panel</a>
+<div style={{ fontSize: 24, fontWeight: 700, marginTop: 6 }}>✉️ Confirmaciones de reserva</div>
+<div style={{ color: T.ivoryMuted, fontSize: 12.5, marginTop: 2, marginBottom: 14 }}>Reservas de los próximos 120 días. El canal viene elegido según la reserva.</div>
+<div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+<Chip activo={filtro === "pendientes"} onClick={() => setFiltro("pendientes")}>Sin confirmar</Chip>
+<Chip activo={filtro === "todas"} onClick={() => setFiltro("todas")}>Todas</Chip>
+</div>
+{error && <div style={{ color: "#D98A7D", fontSize: 13, marginBottom: 10 }}>{error}</div>}
+{lista === null ? <div style={{ color: T.ivoryMuted }}>Cargando...</div> : visibles.length === 0 ? (
+<div style={{ color: T.ivoryMuted, padding: "40px 0", textAlign: "center", border: `1px dashed ${T.cardBorder}`, borderRadius: 14 }}>No hay reservas por confirmar.</div>
+) : (
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))", gap: 12 }}>
+{visibles.map((r) => {
+const canal = CANALES.find((c) => c.k === canalKey(r.areca_canal || r.canal_origen)).n;
+return (
+<div key={r.id} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 14 }}>
+<div style={{ fontSize: 14.5, fontWeight: 600 }}>{r.huesped || "Sin nombre"}</div>
+<div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}>{canal} · {refDe(r) || "sin n.º"}{r.domo_codigo ? ` · ${r.domo_codigo}` : ""}</div>
+<div style={{ fontSize: 12.5, marginTop: 6 }}>{fechaTexto(r.fecha_llegada, "es")} → {fechaTexto(r.fecha_salida, "es")}</div>
+<div style={{ fontSize: 11.5, marginTop: 6, color: r.confirmacion_enviada_en ? T.green : T.amber }}>
+{r.confirmacion_enviada_en ? `✓ Confirmación enviada (${r.confirmacion_canal_envio || ""}) el ${new Date(r.confirmacion_enviada_en).toLocaleDateString("es-PE")}` : "Sin confirmación enviada"}
+</div>
+<button onClick={() => setAbierta(r)} style={{ marginTop: 10, width: "100%", background: r.confirmacion_enviada_en ? "transparent" : T.gold, color: r.confirmacion_enviada_en ? T.ivory : T.bg, border: r.confirmacion_enviada_en ? `1px solid ${T.cardBorder}` : "none", borderRadius: 10, padding: "9px 0", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+{r.confirmacion_enviada_en ? "Reenviar confirmación" : "✉️ Enviar confirmación"}
+</button>
+</div>
+);
+})}
+</div>
+)}
+</div>
+{abierta && <Panel r={abierta} onCerrar={() => setAbierta(null)} onEnviada={cargar} />}
+</div>
+);
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<Confirmaciones />);
+</script>
+</body>
+</html>
