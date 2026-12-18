@@ -409,6 +409,13 @@ if (Array.isArray(d)) setLista(d); else { setLista([]); setError(d.error || "No 
 }).catch(() => { setLista([]); setError("No se pudo conectar con el backend."); });
 }
 useEffect(() => { setLista(null); cargar(); }, [anio, mes, por, nombreQ]);
+// Reservas que quedaron solo en la app (venían de Aloha y no existen en Areca, ej. pruebas)
+function anular(r) {
+if (!window.confirm(`¿Anular en la app la reserva de ${r.huesped || "sin nombre"} (${fechaCorta(r.fecha_llegada)} – ${fechaCorta(r.fecha_salida)}, ${r.domo_codigo || ""})?\n\nNo está en Areca. Esto solo la quita de la app; no cambia nada en Areca ni en los canales.`)) return;
+fetch(`${API_BASE_URL}/api/reservas/${r.id}/cancelar`, { method: "POST" }).then((x) => x.json()).then((d) => {
+if (d.ok) cargar(); else window.alert(d.error || "No se pudo anular");
+}).catch(() => window.alert("No se pudo conectar con el servidor."));
+}
 
 const base = (lista || []).filter((r) => verCanceladas || r.estado !== "cancelada");
 const filas = base.filter((r) => {
@@ -493,7 +500,9 @@ return (
 <td style={td}><div style={{ fontWeight: 600 }}>{r.huesped || "Sin nombre"}{cancelada ? " (cancelada)" : ""}</div>
 <div style={{ fontSize: 11, color: T.ivoryMuted }}>{[r.huesped_pais, r.huesped_celular, r.huesped_email].filter(Boolean).join(" · ")}</div></td>
 <td style={td}>{(() => { const c = CANALES.find((x) => x.k === k); return <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "3px 10px", fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap", display: "inline-block" }}>{c.n}</span>; })()}</td>
-<td style={td}><div>{refDe(r) || "—"}</div>{refArecaDe(r) && <div style={{ fontSize: 10.5, color: T.ivoryMuted }}>Areca {refArecaDe(r)}</div>}</td>
+<td style={td}><div>{refDe(r) || "—"}</div>{refArecaDe(r) ? <div style={{ fontSize: 10.5, color: T.ivoryMuted }}>Areca {refArecaDe(r)}</div>
+: !cancelada && <div style={{ marginTop: 3 }}><div style={{ fontSize: 10.5, color: "#D98A7D", fontWeight: 700 }}>⚠️ No está en Areca</div>
+{["confirmada", "pendiente"].includes(r.estado) && <button onClick={() => anular(r)} style={{ marginTop: 3, background: "transparent", color: "#D98A7D", border: "1px solid #D98A7D", borderRadius: 6, padding: "2px 8px", fontSize: 10.5, cursor: "pointer" }}>Anular en la app</button>}</div>}</td>
 <td style={td}>{r.domo_codigo || "—"}</td>
 <td style={td}>{fechaCorta(r.fecha_llegada)}</td>
 <td style={td}>{fechaCorta(r.fecha_salida)}</td>
