@@ -600,7 +600,8 @@ return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border:
 </select>
 <input style={inputStyle} placeholder="N° de documento" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value)} />
 </div>
-{tipoDocumento === "Pasaporte" && (
+{/* TAM oculta (18 dic, Dante): Migraciones no permite consultarla de forma automática (pide captcha), así que no ayuda. */}
+{false && tipoDocumento === "Pasaporte" && (
   <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 13 }}>
     <div style={{ fontWeight: 700, marginBottom: 4 }}>🛂 TAM — Tarjeta Andina de Migración</div>
     <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 10 }}>Para el beneficio de exportación (hospedaje sin IGV a turistas extranjeros): revisa en Migraciones el ingreso del huésped al Perú. El botón copia el pasaporte para pegarlo allá.</div>

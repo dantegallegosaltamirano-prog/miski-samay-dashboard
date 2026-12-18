@@ -317,7 +317,8 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
 
   return (
     <div>
-      {folio && folio.cliente && folio.cliente.tipoDocumento === "Pasaporte" && (() => {
+      {/* Aviso TAM oculto (18 dic): ya no se registra en el check-in */}
+      {false && folio && folio.cliente && folio.cliente.tipoDocumento === "Pasaporte" && (() => {
         // Aviso interno (no se imprime): ¿califica el hospedaje como exportación de servicios?
         const c = folio.cliente;
         const ingreso = c.tamFechaIngreso ? new Date(String(c.tamFechaIngreso).slice(0, 10)) : null;
