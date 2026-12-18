@@ -633,7 +633,8 @@ return (
 {id ? (
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14 }}>
 {acciones.map((x) => <a key={x.k} href={x.href} onClick={(e) => { if (x.k === "cons" || x.k === "out") { e.preventDefault(); abrirPanel(x.k); } }} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
-background: x.k === recomendado ? T.gold : "transparent", color: x.k === recomendado ? T.bg : T.ivory, border: `1px solid ${x.k === recomendado ? T.gold : T.cardBorder}`, outline: panel === x.k ? `2px solid ${T.ivory}` : "none" }}>{x.txt}{panel === x.k ? " ▾" : ""}</a>)}
+background: panel === x.k ? T.gold : "transparent", color: panel === x.k ? T.bg : T.ivory, border: `1px solid ${panel === x.k ? T.gold : T.cardBorder}` }}
+onMouseEnter={(e) => { if (panel !== x.k) e.currentTarget.style.borderColor = T.gold; }} onMouseLeave={(e) => { if (panel !== x.k) e.currentTarget.style.borderColor = T.cardBorder; }}>{x.txt}{panel === x.k ? " ▾" : ""}</a>)}
 </div>
 ) : <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 12 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min).</div>}
 {domos.length > 1 && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8, fontSize: 12 }}>
