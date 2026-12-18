@@ -205,7 +205,21 @@ if (r && r !== "Otro (especificar)") setReferido(r); else { setReferido("Otro (e
 }
 const totalRef = reserva.arecaTotal != null ? reserva.arecaTotal : reserva.alohaTotal;
 const monedaRef = (reserva.arecaTotal != null ? reserva.arecaMoneda : reserva.alohaMoneda) || "USD";
-setNoches(reserva.fechas.map((f) => ({ fecha: f, base: (reserva.canal === "Directo" && totalRef && monedaRef === "USD" && reserva.fechas.length) ? (Number(totalRef) / reserva.fechas.length).toFixed(2) : "", impuesto: "", servicio: "", comision: "" })));
+// Montos desde Areca (18 dic, Dante): el total de la reserva se reparte
+// por noche en TODOS los canales; la comisión y quién cobró salen de las
+// notas que la OTA manda a Areca ("OTA Commission", "Payment Collect").
+const nN = reserva.fechas.length || 1;
+const notasA = String(reserva.arecaNotas || "");
+const numNota = (re) => { const m = notasA.match(re); return m ? Number(m[1].replace(/,/g, "")) : null; };
+const comisionOta = numNota(/OTA\s*Commission[^0-9]*([0-9][0-9,]*\.?[0-9]*)/i);
+const collectOta = /Payment\s*Collect\s*:\s*OTA/i.test(notasA) || /collects payment from traveler/i.test(notasA);
+const collectHotel = /Payment\s*Collect\s*:\s*(Hotel|Property)/i.test(notasA);
+if (reserva.canal !== "Directo") { if (collectOta) setModalidadCobro((v) => v || "ota"); else if (collectHotel) setModalidadCobro((v) => v || "hotel"); }
+const totalUsd = totalRef && monedaRef === "USD" ? Number(totalRef) : 0;
+// Booking.com: la tabla suma servicio 10 % (y en hotel collect impuesto 10 %) sobre la base, así que la base se saca del total.
+const divisor = reserva.canal === "Booking.com" ? (collectOta ? 1.1 : 1.2) : 1;
+setNoches(reserva.fechas.map((f) => ({ fecha: f, base: totalUsd > 0 ? (totalUsd / nN / divisor).toFixed(2) : "", impuesto: "", servicio: "",
+comision: comisionOta != null && reserva.canal !== "Booking.com" ? (comisionOta / nN).toFixed(2) : "" })));
 if (reserva.correo) setCorreo((v) => v || reserva.correo);
 if (reserva.celular) setCelular((v) => v || reserva.celular);
 if (reserva.domo) setDomoSel((v) => v || reserva.domo);
@@ -742,7 +756,7 @@ Booking.com collect: total = base + servicio (sin impuesto) = monto del comproba
 <div style={{ fontSize: 10.5, color: T.ivoryMuted, marginTop: 6 }}>
 {canal === "Directo"
 ? "Comisión: escribe lo que le corresponde a quien refirió esta reserva."
-: "Comisión: por ahora se llena a mano si ya la conoces — más adelante se completará sola con el API de Aloha."}
+: "Tarifa y comisión cargadas desde Areca (total repartido por noche). Corrígelas si alguna noche tuvo otro precio."}
 </div>
 
 {canal === "Directo" ? (
@@ -803,13 +817,13 @@ El comprobante del check-out saldrá siempre por el total de la reserva (US$ {fm
 El check-in solo registra el adelanto (en su moneda). El saldo se calcula en el check-out, con el tipo de cambio del día.
 </div>
 
-<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 10 }}>Ver montos y tipo de cambio en Aloha · no llegan por iCal</div>
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 10 }}>Montos traídos de Areca · revisa el detalle en la reserva de Areca si algo no cuadra</div>
 </div>
 
 {CANALES_CON_COLLECT.includes(canal) && (
 <div style={{ background: T.card, border: `1px solid ${modalidadFalta ? T.red : T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>¿Quién cobró el hospedaje?</div>
-<div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 10 }}>Revísalo en la reserva de Aloha / {canal}.</div>
+<div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 10 }}>Marcado solo según lo que {canal} informó a Areca. Cámbialo si no es correcto.</div>
 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
 {[
 { valor: "hotel", titulo: "🏨 Hotel collect", sub: "El huésped le paga al hotel. Se cobra y factura en el check-out, como siempre." },
