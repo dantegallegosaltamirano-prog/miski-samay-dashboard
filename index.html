@@ -453,8 +453,8 @@ return <div key={x.id || "n" + i} style={{ display: "grid", gridTemplateColumns:
 
 {abierto === "cancelar" && <div>
 <div style={{ fontSize: 12.5 }}>Se cancelará la reserva de <b>{b.huesped}</b> ({(b.domos || []).join(", ")}, {b.llegada} → {b.salida}) <b>en Areca</b>, que libera los domos en todos los canales. Esto no devuelve pagos: los reembolsos se hacen aparte.</div>
-<label style={{ ...lbl, marginTop: 8 }}>Para confirmar, escribe CANCELAR<input style={{ ...inp, maxWidth: 220 }} value={f.confirmar} onChange={set("confirmar")} /></label>
-<div style={{ marginTop: 10 }}><button style={btn(true, true)} disabled={ocupado || f.confirmar !== "CANCELAR"} onClick={() => enviar("cancelar", { confirmar: "CANCELAR" }, "✓ Reserva cancelada en Areca. Se quitará de la app en unos segundos.")}>Cancelar reserva en Areca</button></div>
+<label style={{ ...lbl, marginTop: 8 }}>Para confirmar, escribe CANCELAR (mayúsculas o minúsculas)<input style={{ ...inp, maxWidth: 220 }} value={f.confirmar} onChange={set("confirmar")} /></label>
+<div style={{ marginTop: 10 }}><button style={btn(true, true)} disabled={ocupado || String(f.confirmar || "").trim().toUpperCase() !== "CANCELAR"} onClick={() => enviar("cancelar", { confirmar: "CANCELAR" }, "✓ Reserva cancelada en Areca. Se quitará de la app en unos segundos.")}>Cancelar reserva en Areca</button></div>
 </div>}
 </div>}
 {msg && <div style={{ fontSize: 12.5, marginTop: 10, color: msg.ok ? T.green : "#D98A7D" }}>{msg.t}</div>}
