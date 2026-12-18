@@ -349,17 +349,20 @@ const [canalF, setCanalF] = useState("todos");
 const [confF, setConfF] = useState("todas");
 const [verCanceladas, setVerCanceladas] = useState(false);
 const [buscar, setBuscar] = useState("");
+const [nombre, setNombre] = useState("");
+const [nombreQ, setNombreQ] = useState("");
+useEffect(() => { const t = setTimeout(() => setNombreQ(nombre.trim().length >= 2 ? nombre.trim() : ""), 400); return () => clearTimeout(t); }, [nombre]);
 const [lista, setLista] = useState(null);
 const [error, setError] = useState("");
 const [abierta, setAbierta] = useState(null);
 
 function cargar() {
 setError("");
-fetch(`${API_BASE_URL}/api/reservas-lista?anio=${anio}&mes=${mes}&por=${por}`).then((r) => r.json()).then((d) => {
+fetch(`${API_BASE_URL}/api/reservas-lista?anio=${anio}&mes=${mes}&por=${por}${nombreQ ? "&nombre=" + encodeURIComponent(nombreQ) : ""}`).then((r) => r.json()).then((d) => {
 if (Array.isArray(d)) setLista(d); else { setLista([]); setError(d.error || "No se pudo cargar"); }
 }).catch(() => { setLista([]); setError("No se pudo conectar con el backend."); });
 }
-useEffect(() => { setLista(null); cargar(); }, [anio, mes, por]);
+useEffect(() => { setLista(null); cargar(); }, [anio, mes, por, nombreQ]);
 
 const base = (lista || []).filter((r) => verCanceladas || r.estado !== "cancelada");
 const filas = base.filter((r) => {
@@ -397,11 +400,15 @@ return (
 <label style={{ fontSize: 11.5, color: T.ivoryMuted }}>Mes<br /><select style={sel} value={mes} onChange={(e) => setMes(Number(e.target.value))}>{MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
 <div style={{ fontSize: 11.5, color: T.ivoryMuted }}>Ver por<br />
 <div style={{ display: "flex", gap: 6, marginTop: 3 }}><Chip activo={por === "reserva"} onClick={() => setPor("reserva")}>Fecha de reserva</Chip><Chip activo={por === "llegada"} onClick={() => setPor("llegada")}>Fecha de llegada</Chip></div></div>
-<input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="🔍 Buscar huésped, domo, n.º de reserva..." style={{ ...sel, flex: "1 1 240px" }} />
+<label style={{ fontSize: 11.5, color: T.ivoryMuted, flex: "1 1 220px" }}>Nombre o apellido (busca en todas las fechas)<br />
+<div style={{ display: "flex", gap: 4 }}><input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="👤 Ej. Estroff, Harry..." style={{ ...sel, flex: 1, borderColor: nombre.trim() ? T.amber : T.cardBorder }} />
+{nombre && <button onClick={() => setNombre("")} style={{ ...sel, cursor: "pointer" }}>✕</button>}</div></label>
+<label style={{ fontSize: 11.5, color: T.ivoryMuted, flex: "1 1 200px" }}>Buscar en la lista<br />
+<input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="🔍 Domo, n.º de reserva, correo..." style={{ ...sel, width: "100%", boxSizing: "border-box" }} /></label>
 </div>
 
 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginTop: 14 }}>
-{[[base.length, "reservas del mes", T.ivory], [confirmadas, "confirmadas", T.green], [base.length - confirmadas, "por confirmar", T.amber]].map(([n, l, c]) => (
+{[[base.length, nombreQ ? `reservas de "${nombreQ}"` : "reservas del mes", T.ivory], [confirmadas, "confirmadas", T.green], [base.length - confirmadas, "por confirmar", T.amber]].map(([n, l, c]) => (
 <div key={l} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "12px 14px", textAlign: "center" }}>
 <div style={{ fontSize: 22, fontWeight: 800, color: c }}>{n}</div><div style={{ fontSize: 11.5, color: T.ivoryMuted }}>{l}</div></div>
 ))}
