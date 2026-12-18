@@ -715,6 +715,15 @@ border: `1px solid ${canalFalta ? T.red : T.cardBorder}`, background: canalFalta
 );
 })()}
 
+{totales.totalUsd > 0 && (() => { const pn = noches.map(totalNoche); const iguales = pn.every((v) => Math.abs(v - pn[0]) < 0.01);
+return <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+<div style={{ flex: "1 1 180px", background: "rgba(201,162,75,0.12)", border: `1px solid ${T.gold}`, borderRadius: 10, padding: "10px 14px" }}>
+<div style={{ fontSize: 11, color: T.ivoryMuted, textTransform: "uppercase", letterSpacing: 0.5 }}>{modalidadCobro === "ota" ? `Pagó el huésped (a ${canal}) por noche` : "A cobrar por noche"}</div>
+<div style={{ fontSize: 22, fontWeight: 800, color: T.gold }}>US$ {iguales ? fmt(pn[0]) : pn.map(fmt).join(" / ")}</div></div>
+<div style={{ flex: "1 1 180px", background: "rgba(201,162,75,0.20)", border: `2px solid ${T.gold}`, borderRadius: 10, padding: "10px 14px" }}>
+<div style={{ fontSize: 11, color: T.ivoryMuted, textTransform: "uppercase", letterSpacing: 0.5 }}>{modalidadCobro === "ota" ? "Total pagado" : "Total a cobrar"} · {noches.length} noche(s)</div>
+<div style={{ fontSize: 26, fontWeight: 900, color: T.gold }}>US$ {fmt(totales.totalUsd)}</div></div>
+</div>; })()}
 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
 <thead>
 <tr style={{ color: T.ivoryMuted, fontSize: 11 }}>
@@ -722,7 +731,7 @@ border: `1px solid ${canalFalta ? T.red : T.cardBorder}`, background: canalFalta
 <td style={{ padding: "0 6px 6px" }}>Base US$</td>
 {mostrarImpuesto && <td style={{ padding: "0 6px 6px" }}>Impuesto</td>}
 {mostrarImpuestoServicio && <td style={{ padding: "0 6px 6px" }}>Servicio</td>}
-<td style={{ padding: "0 6px 6px", textAlign: "right" }}>Total US$</td>
+<td style={{ padding: "0 6px 6px", textAlign: "right", color: T.gold, fontWeight: 700 }}>A cobrar US$</td>
 <td style={{ padding: "0 6px 6px" }}>{esBookingCollect ? "Comisión 18%" : "Comisión"}</td>
 <td style={{ padding: "0 0 6px 6px", textAlign: "right" }}>Neto hotel</td>
 </tr>
@@ -737,7 +746,7 @@ border: `1px solid ${canalFalta ? T.red : T.cardBorder}`, background: canalFalta
 <td style={{ padding: 6 }}><input style={inputStyle} placeholder="0.00" value={n.base} onChange={(e) => actualizarNoche(i, "base", e.target.value)} /></td>
 {mostrarImpuesto && <td style={{ padding: 6 }}><input style={inputStyle} placeholder="0.00" value={n.impuesto} onChange={(e) => actualizarNoche(i, "impuesto", e.target.value)} /></td>}
 {mostrarImpuestoServicio && <td style={{ padding: 6 }}><input style={inputStyle} placeholder="0.00" value={n.servicio} onChange={(e) => actualizarNoche(i, "servicio", e.target.value)} /></td>}
-<td style={{ padding: "6px", textAlign: "right", fontWeight: 600 }}>US$ {fmt(totalNoche(n))}</td>
+<td style={{ padding: "6px", textAlign: "right", fontWeight: 800, color: T.gold, fontSize: 14 }}>US$ {fmt(totalNoche(n))}</td>
 <td style={{ padding: 6 }}><input style={inputStyle} placeholder="—" value={n.comision} onChange={(e) => actualizarNoche(i, "comision", e.target.value)} /></td>
 <td style={{ padding: "6px 0 6px 6px", textAlign: "right", fontWeight: 600, color: T.green }}>US$ {fmt(netoNoche(n))}</td>
 </tr>
