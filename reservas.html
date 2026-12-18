@@ -239,6 +239,21 @@ const m = useMemo(() => datosMensaje(r, canal, lang, ref), [r, canal, lang, ref]
 const [texto, setTexto] = useState("");
 useEffect(() => { setTexto(textoWhatsapp(m)); }, [m]);
 const [aviso, setAviso] = useState(null);
+// Vista del mensaje: "wa" (texto editable) o "correo" (cómo lo recibe el huésped)
+const [vista, setVista] = useState("wa");
+const [vistaCorreo, setVistaCorreo] = useState(null); // { html, asunto, adjunto }
+const [correoEnviadoA, setCorreoEnviadoA] = useState(null);
+async function cargarVistaCorreo() {
+try {
+const resp = await fetch(`${API_BASE_URL}/api/confirmaciones/vista-correo`, {
+method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ datos: datosServidor(m, texto) }),
+});
+const d = await resp.json();
+if (d.html) setVistaCorreo(d);
+else setVistaCorreo({ html: "<p style='font-family:sans-serif;padding:20px'>No se pudo cargar la vista previa.</p>" });
+} catch (_) { setVistaCorreo({ html: "<p style='font-family:sans-serif;padding:20px'>No se pudo conectar con el servidor.</p>" }); }
+}
+useEffect(() => { if (vista === "correo") cargarVistaCorreo(); }, [vista, m, texto]);
 const [enviando, setEnviando] = useState("");
 const [correoOk, setCorreoOk] = useState(true);
 useEffect(() => {
@@ -274,7 +289,7 @@ const resp = await fetch(`${API_BASE_URL}/api/reservas/${r.id}/confirmacion/corr
 method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ para: para.trim(), datos: datosServidor(m, texto) }),
 });
 const d = await resp.json();
-if (d.ok) { setAviso({ ok: true, txt: `✓ Correo enviado a ${d.para} con el logo y el PDF de la reserva (copia a administración).` }); onEnviada(); }
+if (d.ok) { setAviso({ ok: true, txt: `✓ Correo enviado a ${d.para} con el logo y el PDF de la reserva (copia a administración).` }); onEnviada(); setCorreoEnviadoA(d.para); setVista("correo"); }
 else setAviso({ ok: false, txt: d.error || "No se pudo enviar el correo." });
 } catch (_) { setAviso({ ok: false, txt: "No se pudo conectar con el servidor." }); }
 setEnviando("");
@@ -317,8 +332,27 @@ return (
 <div style={{ display: "flex", gap: 6, marginTop: 6 }}><Chip activo={lang === "es"} onClick={() => setLang("es")}>Español</Chip><Chip activo={lang === "en"} onClick={() => setLang("en")}>English</Chip></div></div>
 </div>
 
-<div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 14, marginBottom: 4 }}>Mensaje (puedes editarlo antes de enviar)</div>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 14, marginBottom: 6 }}>
+<div style={{ fontSize: 11.5, color: T.ivoryMuted }}>{vista === "wa" ? "Mensaje (puedes editarlo antes de enviar)" : "Así llega el correo al huésped"}</div>
+<div style={{ display: "flex", gap: 6 }}>
+<Chip chico activo={vista === "wa"} onClick={() => setVista("wa")}>💬 Mensaje WhatsApp</Chip>
+<Chip chico activo={vista === "correo"} onClick={() => setVista("correo")}>📧 Vista del correo</Chip>
+</div></div>
+{vista === "wa" ? (
 <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={13} style={{ ...inputStyle, fontFamily: "inherit", lineHeight: 1.45, resize: "vertical" }} />
+) : (
+<div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 10, overflow: "hidden", background: "#fff" }}>
+{vistaCorreo && <div style={{ background: "#f1f1f1", color: "#222", fontSize: 12, padding: "8px 12px", lineHeight: 1.5, borderBottom: "1px solid #ddd" }}>
+{correoEnviadoA && <div style={{ color: "#1b7a3d", fontWeight: 700 }}>✓ Enviado a {correoEnviadoA}</div>}
+<div><b>De:</b> Miski Samay Domo Boutique &lt;administracion@miskisamay.com&gt;</div>
+<div><b>Para:</b> {correoEnviadoA || para || "(falta el correo del huésped)"}</div>
+<div><b>Asunto:</b> {vistaCorreo.asunto}</div>
+<div><b>Adjunto:</b> 📎 {vistaCorreo.adjunto}</div>
+</div>}
+{vistaCorreo ? <iframe title="Vista del correo" srcDoc={vistaCorreo.html} style={{ width: "100%", height: 420, border: "none", display: "block" }} />
+: <div style={{ padding: 20, color: "#555", fontSize: 13 }}>Cargando vista del correo...</div>}
+</div>
+)}
 
 {esOta && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>Ojo: en {m.canalNombre} el correo del huésped suele ser uno oculto de la plataforma; igual llega al huésped.</div>}
 {!correoOk && <div style={{ fontSize: 11.5, color: T.amber, marginTop: 6 }}>El envío por correo aún no está activo: falta poner la clave del correo del hotel en Railway.</div>}
