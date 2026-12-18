@@ -253,6 +253,74 @@ border: `1px solid ${T.cardBorder}`, background: "transparent", color: T.ivoryMu
 );
 }
 
+// Calendario de ocupación por domo (Areca), arriba del Dashboard — 18 dic, pedido de Dante
+const CAL_CANALES = [
+{ k: "directo", n: "Web directa", bg: "#2EC4B6", fg: "#06302C" },
+{ k: "booking", n: "Booking.com", bg: "#003580", fg: "#FFFFFF" },
+{ k: "expedia", n: "Expedia", bg: "#FFC72C", fg: "#191E3B" },
+{ k: "airbnb", n: "Airbnb", bg: "#FF5A5F", fg: "#FFFFFF" },
+{ k: "hyperguest", n: "HyperGuest", bg: "#9BE07A", fg: "#173A0C" },
+{ k: "limatours", n: "Lima Tours", bg: "#D71920", fg: "#FFFFFF" },
+{ k: "agencia", n: "Otra agencia", bg: "#8A8F98", fg: "#FFFFFF" },
+{ k: "google", n: "Google", bg: "#4285F4", fg: "#FFFFFF" },
+];
+function calCanal(txt) {
+const t = String(txt || "").toLowerCase();
+const k = t.includes("booking") ? "booking" : t.includes("expedia") ? "expedia" : t.includes("airbnb") ? "airbnb" : t.includes("hyper") ? "hyperguest"
+: t.includes("lima") ? "limatours" : (t.includes("agencia") || t.includes("agency")) ? "agencia" : t.includes("google") ? "google" : "directo";
+return CAL_CANALES.find((c) => c.k === k);
+}
+function calSumar(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function CalendarioDomos() {
+const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+const [inicio, setInicio] = useState(calSumar(hoy, -1));
+const [datos, setDatos] = useState(null);
+const DIAS = 21;
+useEffect(() => {
+const cargar = () => fetch(`${API_BASE_URL}/api/areca-panel/reservas?desde=${inicio}&hasta=${calSumar(inicio, DIAS - 1)}`).then((r) => r.json())
+.then((d) => setDatos(d.reservas ? d : { reservas: [], domos: [], error: d.error || "No se pudo cargar" }))
+.catch(() => setDatos({ reservas: [], domos: [], error: "No se pudo conectar con el servidor" }));
+setDatos(null); cargar(); const t = setInterval(cargar, 5 * 60000); return () => clearInterval(t);
+}, [inicio]);
+const dias = Array.from({ length: DIAS }, (_, i) => calSumar(inicio, i));
+const domos = datos && datos.domos && datos.domos.length ? datos.domos : ["D1", "D2", "D3", "D4", "D5", "D6"];
+const activas = datos ? datos.reservas.filter((b) => !b.cancelada) : [];
+const ocupado = (dm, d) => activas.find((b) => (b.domos || []).includes(dm) && b.llegada <= d && b.salida > d);
+const fc = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
+const ini = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+const btn = { background: "transparent", color: T.ivoryMuted, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: "4px 10px", fontSize: 12, cursor: "pointer" };
+const th = { fontSize: 10.5, color: T.ivoryMuted, fontWeight: 600, padding: "4px 2px", textAlign: "center", borderBottom: `1px solid ${T.cardBorder}` };
+return (
+<div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 24, color: T.ivory }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+<div style={{ fontSize: 15, fontWeight: 600 }}>📅 Ocupación por domo</div>
+<div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+<button style={btn} onClick={() => setInicio(calSumar(inicio, -7))}>← 1 semana</button>
+<button style={{ ...btn, color: inicio === calSumar(hoy, -1) ? T.gold : T.ivoryMuted }} onClick={() => setInicio(calSumar(hoy, -1))}>Hoy</button>
+<button style={btn} onClick={() => setInicio(calSumar(inicio, 7))}>1 semana →</button>
+</div></div>
+{!datos ? <div style={{ color: T.ivoryMuted, fontSize: 12.5 }}>Cargando ocupación de Areca…</div>
+: datos.error ? <div style={{ color: "#D98A7D", fontSize: 12.5 }}>{datos.error}</div> : (
+<div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", tableLayout: "fixed", width: "100%", minWidth: 760 }}>
+<thead><tr><th style={{ ...th, width: 44, textAlign: "left" }}>Domo</th>
+{dias.map((d) => { const dt = new Date(d + "T12:00:00"); return <th key={d} style={{ ...th, color: d === hoy ? T.gold : (dt.getDay() === 0 || dt.getDay() === 6) ? T.ivory : T.ivoryMuted, background: d === hoy ? "rgba(201,162,75,0.12)" : undefined }}>
+<div style={{ fontSize: 9.5 }}>{dt.toLocaleDateString("es-PE", { weekday: "short" })}</div><div>{dt.getDate()}</div></th>; })}</tr></thead>
+<tbody>{domos.map((dm) => <tr key={dm}><td style={{ fontSize: 12, fontWeight: 700, padding: "2px 4px" }}>{dm}</td>
+{dias.map((d) => { const b = ocupado(dm, d); const c = b && calCanal(b.canal); const pone = b && (b.llegada === d || d === inicio);
+return <td key={d} style={{ padding: 1.5 }} title={b ? `${b.huesped || ""} · ${c.n} · ${fc(b.llegada)}–${fc(b.salida)}${(b.saldo || 0) > 0.5 ? " · saldo " + (b.moneda || "USD") + " " + Number(b.saldo).toFixed(2) : ""}` : "Libre"}>
+{b ? <div style={{ background: c.bg, color: c.fg, height: 24, borderRadius: 5, fontSize: 10, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>{pone ? ini(b.huesped) : ""}</div>
+: <div style={{ height: 24, borderRadius: 5, border: `1px dashed ${T.cardBorder}` }} />}</td>; })}</tr>)}
+<tr><td style={{ fontSize: 10.5, color: T.ivoryMuted, padding: "4px" }}>Libres</td>
+{dias.map((d) => { const n = domos.filter((dm) => !ocupado(dm, d)).length; return <td key={d} style={{ textAlign: "center", fontSize: 12, fontWeight: 700, padding: "4px 0", color: n === 0 ? "#D98A7D" : n >= 4 ? T.green : T.ivory }}>{n}</td>; })}</tr>
+</tbody></table></div>)}
+<div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
+{CAL_CANALES.map((c) => <span key={c.k} style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 8px", fontSize: 10, fontWeight: 700 }}>{c.n}</span>)}
+<a href="analisis.html?ver=calendario" style={{ marginLeft: "auto", color: T.ivoryMuted, fontSize: 11.5 }}>Pasa el mouse para ver el huésped · Ver más fechas</a>
+</div>
+</div>
+);
+}
+
 // Aviso de reservas nuevas de Areca (últimas 48 h), 18 dic
 function ReservasNuevas() {
 const [lista, setLista] = useState(null);
@@ -463,6 +531,7 @@ Valle Sagrado
 ) : (
 <React.Fragment>
 
+<CalendarioDomos />
 <ReservasNuevas />
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 32 }}>
 <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Movimiento de huéspedes</div>
