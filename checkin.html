@@ -172,6 +172,7 @@ const [referido, setReferido] = useState("");
 const [referidoOtro, setReferidoOtro] = useState("");
 const [referidoFalta, setReferidoFalta] = useState(false);
 const [noches, setNoches] = useState([]);
+const [bookingAreca, setBookingAreca] = useState(null); // { porNoche, incluye } — monto por noche que trajo Areca
 const [domoSel, setDomoSel] = useState(null);
 const [completado, setCompletado] = useState(false);
 // Cobros de OTA (1 oct, pedido de Dante): en Booking.com y Expedia el
@@ -227,7 +228,14 @@ const totalUsd = totalRef && monedaRef === "USD" ? Number(totalRef) : 0;
 // Booking.com: la tabla suma servicio 10 % (y en hotel collect impuesto 10 %) sobre la base, así que la base se saca del total.
 // Booking (18 dic, Dante): Areca trae el SUBTOTAL (tarifa ya con Genius, ej. 289); esa es la base.
 // La tabla le suma 10 % servicio + 10 % impuesto → a cobrar 173.40/noche (346.80).
-const divisor = 1;
+// 19 dic: a veces Areca trae el total CON impuesto y servicio (ej. 151.20 = 126 × 1.2).
+// Se detecta: si al quitar el 20 % queda una tarifa "redonda" (múltiplo de 0.5) y el monto
+// tal cual no lo es, ya los incluye. Recepción puede cambiarlo con el interruptor de la tabla.
+const porNocheB = totalUsd > 0 ? totalUsd / nN : 0;
+const redondo = (v) => Math.abs(v * 2 - Math.round(v * 2)) < 0.011;
+const incluye = reserva.canal === "Booking.com" && porNocheB > 0 && redondo(porNocheB / 1.2) && !redondo(porNocheB);
+setBookingAreca(reserva.canal === "Booking.com" && porNocheB > 0 ? { porNoche: porNocheB, incluye } : null);
+const divisor = incluye ? 1.2 : 1;
 // Expedia (18 dic, Dante): el total de Areca es el NETO que paga Expedia al hotel;
 // la base es lo que pagó el huésped = neto + comisión (ej. 109.35 + 25.65 = 135).
 const brutoUsd = reserva.canal === "Expedia" && comisionOta != null && totalUsd > 0 ? totalUsd + comisionOta : totalUsd;
@@ -781,6 +789,16 @@ Booking.com collect: total = base + servicio (sin impuesto) = monto del comproba
 ? "Comisión: escribe lo que le corresponde a quien refirió esta reserva."
 : "Tarifa y comisión cargadas desde Areca (total repartido por noche). Corrígelas si alguna noche tuvo otro precio."}
 </div>
+{canal === "Booking.com" && bookingAreca && (
+<label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, fontSize: 12.5, cursor: "pointer", padding: "8px 10px", border: `1px solid ${T.gold}`, borderRadius: 8 }}>
+<input type="checkbox" checked={bookingAreca.incluye} onChange={(e) => {
+const inc = e.target.checked; setBookingAreca({ ...bookingAreca, incluye: inc });
+const base = (bookingAreca.porNoche / (inc ? 1.2 : 1)).toFixed(2);
+setNoches((prev) => prev.map((n) => recalcularBooking({ ...n, base }, esBookingCollect)));
+}} />
+<span>El monto de Areca (US$ {bookingAreca.porNoche.toFixed(2)} por noche) <b>ya incluye</b> impuesto y servicio. <span style={{ color: T.ivoryMuted }}>Marcado: base = {(bookingAreca.porNoche / 1.2).toFixed(2)}. Sin marcar: base = {bookingAreca.porNoche.toFixed(2)}. Compáralo con la tarifa por noche del extranet de Booking.</span></span>
+</label>
+)}
 
 {canal === "Directo" ? (
 <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: `1px solid ${formaPagoFalta ? T.red : T.cardBorder}`, background: T.bg }}>
