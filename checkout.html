@@ -254,6 +254,16 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
   const hospedajeUsd = Number(folio.montoAlojamientoUsd) || 0;
   const detalle = Array.isArray(folio.detalleConsumos) ? folio.detalleConsumos : [];
   const totalConsumoSoles = detalle.reduce((a, it) => a + (Number(it.subtotal) || 0), 0);
+  // Formas de pago (19 dic, Dante): 2 monedas / todo en soles / todo en dólares.
+  // Los tipos de cambio se editan arriba y NO se imprimen.
+  const tcInicial = Number(new URLSearchParams(window.location.search).get("tc")) || Number(folio.tipoCambio) || 0;
+  const [tcVenta, setTcVenta] = useState(tcInicial ? String(tcInicial) : "");   // US$ → S/
+  const [tcCompra, setTcCompra] = useState(tcInicial ? String(tcInicial) : ""); // S/ → US$
+  const adelantoUsd = Number(folio.adelantoPagado) || 0;
+  const saldoHospUsd = Math.max(0, round2(hospedajeUsd - adelantoUsd));
+  const tv = Number(tcVenta) || 0, tcp = Number(tcCompra) || 0;
+  const todoSoles = tv > 0 ? round2(saldoHospUsd * tv + totalConsumoSoles) : null;
+  const todoDolares = tcp > 0 ? round2(saldoHospUsd + totalConsumoSoles / tcp) : null;
 
   const [mostrarForm, setMostrarForm] = useState(false);
   const [descItem, setDescItem] = useState("");
@@ -338,6 +348,11 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
           <div style={{ border: `1px solid ${califica ? "#3f8f5a" : T.cardBorder}`, background: califica ? "rgba(63,143,90,0.12)" : "transparent", borderRadius: 10, padding: "10px 12px", marginBottom: 12, fontSize: 12.5, color: T.ivory }}>{msg}</div>
         );
       })()}
+      <div style={{ background: T.card, border: `1px solid ${T.gold}`, borderRadius: 12, padding: "10px 14px", marginBottom: 12, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "end" }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: T.gold, flexBasis: "100%" }}>💱 Tipos de cambio del día <span style={{ color: T.ivoryMuted, fontWeight: 400 }}>(no salen en la impresión)</span></div>
+        <label style={{ fontSize: 11, color: T.ivoryMuted }}>Dólares a soles (venta)<br/><input type="number" min="0" step="0.001" value={tcVenta} onChange={(e) => setTcVenta(e.target.value)} style={{ width: 120, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 8px", color: T.ivory, fontSize: 14, marginTop: 3 }} /></label>
+        <label style={{ fontSize: 11, color: T.ivoryMuted }}>Soles a dólares (compra)<br/><input type="number" min="0" step="0.001" value={tcCompra} onChange={(e) => setTcCompra(e.target.value)} style={{ width: 120, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 8px", color: T.ivory, fontSize: 14, marginTop: 3 }} /></label>
+      </div>
       <div id="pre-cuenta-imprimible" style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 20, marginBottom: 16 }}>
         <div style={{ textAlign: "center", marginBottom: 16 }}>
           <div style={{ fontSize: 15, fontWeight: 700 }}>Miski Samay Domo Boutique</div>
@@ -417,6 +432,26 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
             <span>US$ {fmt(folio.adelantoPagado)}</span>
           </div>
         )}
+
+        <div style={{ marginTop: 16, border: `1px solid ${T.gold}`, borderRadius: 10, overflow: "hidden" }}>
+          <div style={{ background: "rgba(201,162,75,0.15)", padding: "8px 12px", fontSize: 13, fontWeight: 700 }}>Formas de pago{adelantoUsd > 0 ? " (saldo, ya descontado el adelanto)" : ""}</div>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+            <tbody>
+              <tr style={{ borderTop: `1px solid ${T.cardBorder}` }}>
+                <td style={{ padding: "9px 12px" }}>1. En 2 monedas</td>
+                <td style={{ padding: "9px 12px", textAlign: "right", fontWeight: 700 }}>US$ {fmt(saldoHospUsd)} <span style={{ color: T.ivoryMuted, fontWeight: 400 }}>+</span> S/ {fmt(totalConsumoSoles)}</td>
+              </tr>
+              <tr style={{ borderTop: `1px solid ${T.cardBorder}` }}>
+                <td style={{ padding: "9px 12px" }}>2. Todo en soles</td>
+                <td style={{ padding: "9px 12px", textAlign: "right", fontWeight: 800, color: T.gold, fontSize: 15 }}>{todoSoles != null ? `S/ ${fmt(todoSoles)}` : "— pon el tipo de cambio"}</td>
+              </tr>
+              <tr style={{ borderTop: `1px solid ${T.cardBorder}` }}>
+                <td style={{ padding: "9px 12px" }}>3. Todo en dólares</td>
+                <td style={{ padding: "9px 12px", textAlign: "right", fontWeight: 800, color: T.gold, fontSize: 15 }}>{todoDolares != null ? `US$ ${fmt(todoDolares)}` : "— pon el tipo de cambio"}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="no-imprimir" style={{ marginBottom: 16 }}>
