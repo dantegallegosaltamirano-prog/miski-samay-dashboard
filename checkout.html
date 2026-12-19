@@ -1699,6 +1699,21 @@ function repartirRedondeado(valoresBrutos, totalFinal) {
 
 function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onContinuar, onFolioActualizado }) {
   const domos = folioCombo.domos;
+  // Formas de pago (19 dic, Dante), igual que en el check-out de un solo domo
+  const tcInicial = Number(new URLSearchParams(window.location.search).get("tc")) || Number(folioCombo.tipoCambio) || 0;
+  const [tcVenta, setTcVenta] = useState(tcInicial ? String(tcInicial) : "");
+  const [tcCompra, setTcCompra] = useState(tcInicial ? String(tcInicial) : "");
+  const [eligiendoPago, setEligiendoPago] = useState(false);
+  const saldoHospUsd = Math.max(0, round2((Number(folioCombo.montoAlojamientoUsdTotal) || 0) - (Number(folioCombo.adelantoPagadoTotal) || 0)));
+  const consSoles = Number(folioCombo.totalConsumosSolesTotal) || 0;
+  const tv = Number(tcVenta) || 0, tcp = Number(tcCompra) || 0;
+  const todoSoles = tv > 0 ? round2(saldoHospUsd * tv + consSoles) : null;
+  const todoDolares = tcp > 0 ? round2(saldoHospUsd + consSoles / tcp) : null;
+  const opcionesPago = [
+    { op: 1, t: "1. En 2 monedas", v: `US$ ${fmt(saldoHospUsd)} + S/ ${fmt(consSoles)}`, ok: true },
+    { op: 2, t: "2. Todo en soles", v: todoSoles != null ? `S/ ${fmt(todoSoles)}` : "Falta el tipo de cambio (venta)", ok: todoSoles != null },
+    { op: 3, t: "3. Todo en dólares", v: todoDolares != null ? `US$ ${fmt(todoDolares)}` : "Falta el tipo de cambio (compra)", ok: todoDolares != null },
+  ];
 
   const [mostrarForm, setMostrarForm] = useState(false);
   const [domoFrigobarId, setDomoFrigobarId] = useState(domos[0]?.reservaId || "");
@@ -1870,6 +1885,11 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
         )}
       </div>
 
+      <div style={{ background: T.card, border: `1px solid ${T.gold}`, borderRadius: 12, padding: "10px 14px", marginBottom: 12, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "end" }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: T.gold, flexBasis: "100%" }}>💱 Tipos de cambio del día</div>
+        <label style={{ fontSize: 11, color: T.ivoryMuted }}>Dólares a soles (venta)<br/><input type="number" min="0" step="0.001" value={tcVenta} onChange={(e) => setTcVenta(e.target.value)} style={{ width: 120, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 8px", color: T.ivory, fontSize: 14, marginTop: 3 }} /></label>
+        <label style={{ fontSize: 11, color: T.ivoryMuted }}>Soles a dólares (compra)<br/><input type="number" min="0" step="0.001" value={tcCompra} onChange={(e) => setTcCompra(e.target.value)} style={{ width: 120, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 8px", color: T.ivory, fontSize: 14, marginTop: 3 }} /></label>
+      </div>
       <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 14, marginBottom: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, marginBottom: 4 }}>
           <span>Total hospedaje</span><span style={{ fontWeight: 700 }}>US$ {fmt(folioCombo.montoAlojamientoUsdTotal)}</span>
@@ -1882,6 +1902,10 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
             <span>Adelantos ya pagados (suman)</span><span>US$ {fmt(folioCombo.adelantoPagadoTotal)}</span>
           </div>
         )}
+        <div style={{ marginTop: 10, border: `1px solid ${T.gold}`, borderRadius: 10, overflow: "hidden" }}>
+          <div style={{ background: "rgba(201,162,75,0.15)", padding: "7px 12px", fontSize: 13, fontWeight: 700 }}>Formas de pago{folioCombo.adelantoPagadoTotal > 0 ? " (saldo, ya descontados los adelantos)" : ""}</div>
+          {opcionesPago.map((o) => <div key={o.op} style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", borderTop: `1px solid ${T.cardBorder}`, fontSize: 13.5 }}><span>{o.t}</span><b style={{ color: o.op === 1 ? T.ivory : T.gold }}>{o.v}</b></div>)}
+        </div>
       </div>
 
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>¿A nombre de quién sale la boleta/factura?</div>
@@ -1898,12 +1922,25 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
         ))}
       </div>
 
-      <button onClick={onContinuar} style={{
+      <button onClick={() => setEligiendoPago(true)} style={{
         width: "100%", background: T.gold, color: "#1C1A20", border: "none", borderRadius: 10,
         padding: "14px 0", fontSize: 14.5, fontWeight: 700, cursor: "pointer",
       }}>
         Continuar →
       </button>
+      {eligiendoPago && (
+        <div style={{ marginTop: 12, background: T.card, border: `2px solid ${T.gold}`, borderRadius: 12, padding: 14 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10 }}>¿Cómo va a pagar el huésped?</div>
+          {opcionesPago.map((o) => (
+            <button key={o.op} disabled={!o.ok} onClick={() => onContinuar({ opcion: o.op, tcVenta: tv, tcCompra: tcp })} style={{
+              display: "flex", justifyContent: "space-between", width: "100%", marginBottom: 8, padding: "12px 14px", borderRadius: 10,
+              background: "transparent", border: `1px solid ${o.ok ? T.gold : T.cardBorder}`, color: o.ok ? T.ivory : T.ivoryMuted,
+              fontSize: 14, fontWeight: 700, cursor: o.ok ? "pointer" : "not-allowed",
+            }}><span>{o.t}</span><span style={{ color: o.ok ? T.gold : T.ivoryMuted }}>{o.v}</span></button>
+          ))}
+          <button onClick={() => setEligiendoPago(false)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer" }}>Cancelar</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -2403,7 +2440,15 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
             titularReservaId={titularReservaId}
             onTitularChange={setTitularReservaId}
             onFolioActualizado={() => cargarFolioCombo(seleccionIds)}
-            onContinuar={() => setPreCuentaVista(true)}
+            onContinuar={(sel) => {
+              if (sel && sel.opcion) {
+                setOpcionPago(sel.opcion);
+                if (sel.opcion === 1) { setMonedaHospedaje("USD"); setMonedaConsumo("PEN"); }
+                if (sel.opcion === 2) { setMonedaHospedaje("PEN"); setMonedaConsumo("PEN"); if (sel.tcVenta > 0) setTipoCambioHospedaje(sel.tcVenta); }
+                if (sel.opcion === 3) { setMonedaHospedaje("USD"); setMonedaConsumo("USD"); if (sel.tcCompra > 0) setTipoCambioConsumo(sel.tcCompra); }
+              }
+              setPreCuentaVista(true);
+            }}
           />
         )}
       </div>
@@ -2433,6 +2478,9 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
       <button onClick={() => setPreCuentaVista(false)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer", marginBottom: 12, padding: 0 }}>
         ↩️ Volver a la pre-cuenta
       </button>
+      {opcionPago > 0 && <div style={{ background: "rgba(201,162,75,0.15)", border: `1px solid ${T.gold}`, borderRadius: 10, padding: "10px 12px", marginBottom: 14, fontSize: 13.5, fontWeight: 700 }}>
+        Forma de pago elegida: {opcionPago === 1 ? "1. En 2 monedas (hospedaje en US$, consumo en S/)" : opcionPago === 2 ? "2. Todo en soles" : "3. Todo en dólares"}
+      </div>}
 
       <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 18 }}>
         Tipo de cambio referencial de hoy: <strong style={{ color: T.ivory }}>S/ {fmt(tipoCambioRef)}</strong> por US$ 1
