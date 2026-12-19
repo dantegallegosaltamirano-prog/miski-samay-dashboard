@@ -997,7 +997,7 @@ function CorregirPago({ corregirIdInicial, corregirNombreInicial, corregirCodigo
   if (agregandoNuevo) {
     return (
       <div>
-        <button onClick={() => setAgregandoNuevo(false)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer", marginBottom: 12 }}>← Volver a los pagos</button>
+        <button onClick={() => setAgregandoNuevo(false)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer", marginBottom: 12 }}>↩️ Volver a los pagos</button>
 
         <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 6 }}>¿Qué tipo de cargo es?</div>
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
@@ -1494,7 +1494,7 @@ function VistaPreviaComprobante({ folio, tipoComprobante, facturaRuc, facturaRaz
   return (
     <div>
       <button onClick={onVolver} disabled={enviando} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: enviando ? "default" : "pointer", marginBottom: 14, padding: 0 }}>
-        ← Volver a editar
+        ↩️ Volver a editar
       </button>
 
       <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Vista previa del comprobante</div>
@@ -1862,7 +1862,7 @@ function VistaPreviaComprobanteCombo({ items, tipoComprobante, facturaRuc, factu
   return (
     <div>
       <button onClick={onVolver} disabled={enviando} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: enviando ? "default" : "pointer", marginBottom: 14, padding: 0 }}>
-        ← Volver a editar
+        ↩️ Volver a editar
       </button>
 
       <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Vista previa del comprobante combinado</div>
@@ -2303,7 +2303,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
             ))}
           </div>
         )}
-        <a href="index.html" target="_top" onClick={(e) => { if (window.parent !== window) { e.preventDefault(); window.parent.postMessage({ tipo: "miski-volver-ficha" }, "*"); } }} style={{ display: "block", textAlign: "center", background: T.gold, color: "#1C1A20", padding: "12px 28px", borderRadius: 8, textDecoration: "none", fontWeight: 700, fontSize: 14 }}>Volver al panel</a>
+        <a href="index.html" target="_top" onClick={(e) => { if (window.parent !== window) { e.preventDefault(); window.parent.postMessage({ tipo: "miski-volver-ficha" }, "*"); } }} style={{ display: "block", textAlign: "center", background: T.gold, color: "#1C1A20", padding: "12px 28px", borderRadius: 8, textDecoration: "none", fontWeight: 700, fontSize: 14 }}>↩️ Volver al panel</a>
       </div>
     );
   }
@@ -2377,7 +2377,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
   return (
     <div>
       <button onClick={() => setPreCuentaVista(false)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer", marginBottom: 12, padding: 0 }}>
-        ← Volver a la pre-cuenta
+        ↩️ Volver a la pre-cuenta
       </button>
 
       <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 18 }}>
@@ -3022,7 +3022,7 @@ function CheckoutPantalla() {
               </div>
             ))}
           </div>
-          <a href="index.html" target="_top" onClick={(e) => { if (window.parent !== window) { e.preventDefault(); window.parent.postMessage({ tipo: "miski-volver-ficha" }, "*"); } }} style={{ display: "inline-block", background: T.gold, color: "#1C1A20", padding: "12px 28px", borderRadius: 8, textDecoration: "none", fontWeight: 700, fontSize: 14 }}>Volver al panel</a>
+          <a href="index.html" target="_top" onClick={(e) => { if (window.parent !== window) { e.preventDefault(); window.parent.postMessage({ tipo: "miski-volver-ficha" }, "*"); } }} style={{ display: "inline-block", background: T.gold, color: "#1C1A20", padding: "12px 28px", borderRadius: 8, textDecoration: "none", fontWeight: 700, fontSize: 14 }}>↩️ Volver al panel</a>
         </div>
       </div>
     );
@@ -3032,7 +3032,7 @@ function CheckoutPantalla() {
     <div style={{ minHeight: "100vh", background: T.bg, color: T.ivory, padding: EMBEBIDO ? "4px 6px 30px" : "24px 20px 60px" }}>
       <div style={{ maxWidth: EMBEBIDO ? 720 : 560, margin: "0 auto" }}>
 
-        {!EMBEBIDO && <a href="index.html" style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>← Volver al panel</a>}
+        {!EMBEBIDO && <a href="index.html" style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>↩️ Volver al panel</a>}
         {!EMBEBIDO && <div style={{ fontSize: 18, fontWeight: 600, margin: "10px 0 20px" }}>Check-out / Cierre de cuenta</div>}
 
         <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
@@ -3134,7 +3134,7 @@ function CheckoutPantalla() {
           <React.Fragment>
 
             <button onClick={() => setPreCuentaVista(false)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer", marginBottom: 12, padding: 0 }}>
-              ← Volver a la pre-cuenta
+              ↩️ Volver a la pre-cuenta
             </button>
 
             <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 18 }}>

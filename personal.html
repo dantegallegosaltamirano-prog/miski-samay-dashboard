@@ -285,7 +285,7 @@ recargar();
 return (
 <div style={{ background: T.bg, color: T.ivory, minHeight: "100vh", padding: "32px 40px" }}>
 <div style={{ maxWidth: 800, margin: "0 auto" }}>
-<a href="index.html" style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>← Volver al panel</a>
+<a href="index.html" style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>↩️ Volver al panel</a>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "10px 0 24px" }}>
 <h1 style={{ fontSize: 22, margin: 0 }}>Personal</h1>
 {!editando && (
@@ -356,7 +356,7 @@ if (!sesion.puede_gestionar_personal && !sesion.es_administrador) {
 return (
 <div style={{ background: T.bg, color: T.ivory, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 12 }}>
 <div style={{ fontSize: 14 }}>No tienes permiso para gestionar personal.</div>
-<a href="index.html" style={{ color: T.gold, fontSize: 13 }}>← Volver al panel</a>
+<a href="index.html" style={{ color: T.gold, fontSize: 13 }}>↩️ Volver al panel</a>
 </div>
 );
 }

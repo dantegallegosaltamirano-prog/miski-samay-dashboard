@@ -24,7 +24,7 @@ const PARAMS_VOLVER = new URLSearchParams(window.location.search);
 const VOLVER_HREF = PARAMS_VOLVER.get("ficha") ? `index.html?ficha=${encodeURIComponent(PARAMS_VOLVER.get("ficha"))}&dm=${encodeURIComponent(PARAMS_VOLVER.get("dm") || "")}` : "index.html";
 const EMBEBIDO = PARAMS_VOLVER.get("embed") === "1";
 const volverClick = (e) => { if (EMBEBIDO && window.parent !== window) { e.preventDefault(); window.parent.postMessage({ tipo: "miski-volver-ficha" }, "*"); } };
-const VOLVER_TXT = PARAMS_VOLVER.get("ficha") ? "← Volver a la ficha del huésped" : "← Volver al panel";
+const VOLVER_TXT = PARAMS_VOLVER.get("ficha") ? "↩️ Volver a la ficha del huésped" : "↩️ Volver al panel";
 const { useState, useMemo } = React;
 
 const T = {
