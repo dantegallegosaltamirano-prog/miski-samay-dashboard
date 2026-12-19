@@ -265,6 +265,7 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
   const todoSoles = tv > 0 ? round2(saldoHospUsd * tv + totalConsumoSoles) : null;
   const todoDolares = tcp > 0 ? round2(saldoHospUsd + totalConsumoSoles / tcp) : null;
 
+  const [eligiendoPago, setEligiendoPago] = useState(false);
   const [mostrarForm, setMostrarForm] = useState(false);
   const [descItem, setDescItem] = useState("");
   const [cantItem, setCantItem] = useState("1");
@@ -506,13 +507,30 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
         }}>
           🖨️ Imprimir
         </button>
-        <button onClick={onContinuar} style={{
+        <button onClick={() => setEligiendoPago(true)} style={{
           flex: 1, background: T.gold, color: "#1C1A20", border: "none",
           borderRadius: 10, padding: "12px 0", fontWeight: 700, fontSize: 13.5, cursor: "pointer",
         }}>
           Continuar a cobro →
         </button>
       </div>
+      {eligiendoPago && (
+        <div style={{ marginTop: 12, background: T.card, border: `2px solid ${T.gold}`, borderRadius: 12, padding: 14 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10 }}>¿Cómo va a pagar el huésped?</div>
+          {[
+            { op: 1, t: "1. En 2 monedas", v: `US$ ${fmt(saldoHospUsd)} + S/ ${fmt(totalConsumoSoles)}`, ok: true },
+            { op: 2, t: "2. Todo en soles", v: todoSoles != null ? `S/ ${fmt(todoSoles)}` : "Falta el tipo de cambio (venta)", ok: todoSoles != null },
+            { op: 3, t: "3. Todo en dólares", v: todoDolares != null ? `US$ ${fmt(todoDolares)}` : "Falta el tipo de cambio (compra)", ok: todoDolares != null },
+          ].map((o) => (
+            <button key={o.op} disabled={!o.ok} onClick={() => onContinuar({ opcion: o.op, tcVenta: tv, tcCompra: tcp })} style={{
+              display: "flex", justifyContent: "space-between", width: "100%", marginBottom: 8, padding: "12px 14px", borderRadius: 10,
+              background: "transparent", border: `1px solid ${o.ok ? T.gold : T.cardBorder}`, color: o.ok ? T.ivory : T.ivoryMuted,
+              fontSize: 14, fontWeight: 700, cursor: o.ok ? "pointer" : "not-allowed",
+            }}><span>{o.t}</span><span style={{ color: o.ok ? T.gold : T.ivoryMuted }}>{o.v}</span></button>
+          ))}
+          <button onClick={() => setEligiendoPago(false)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer" }}>Cancelar</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -2001,6 +2019,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
 
   const [monedaHospedaje, setMonedaHospedaje] = useState("USD");
   const [monedaConsumo, setMonedaConsumo] = useState("PEN");
+  const [opcionPago, setOpcionPago] = useState(0);
   const [metodoHospedaje, setMetodoHospedaje] = useState("efectivo");
   const [metodoConsumo, setMetodoConsumo] = useState("efectivo");
   const [tipoCambioHospedaje, setTipoCambioHospedaje] = useState(0);
@@ -2675,6 +2694,7 @@ function CheckoutPantalla() {
 
   const [monedaHospedaje, setMonedaHospedaje] = useState("USD");
   const [monedaConsumo, setMonedaConsumo] = useState("PEN");
+  const [opcionPago, setOpcionPago] = useState(0);
   const [metodoHospedaje, setMetodoHospedaje] = useState("efectivo");
   const [metodoConsumo, setMetodoConsumo] = useState("efectivo");
 
@@ -3146,7 +3166,16 @@ function CheckoutPantalla() {
         )}
 
         {reservaSel && folio && !cargandoFolio && !preCuentaVista && (
-          <PreCuenta folio={folio} reservaSel={reservaSel} onContinuar={() => setPreCuentaVista(true)} onFolioActualizado={cargarFolio} />
+          <PreCuenta folio={folio} reservaSel={reservaSel} onFolioActualizado={cargarFolio} onContinuar={(sel) => {
+            // Forma de pago elegida en la pre-cuenta (19 dic, Dante): 1 = US$ + S/, 2 = todo S/, 3 = todo US$
+            if (sel && sel.opcion) {
+              setOpcionPago(sel.opcion);
+              if (sel.opcion === 1) { setMonedaHospedaje("USD"); setMonedaConsumo("PEN"); }
+              if (sel.opcion === 2) { setMonedaHospedaje("PEN"); setMonedaConsumo("PEN"); if (sel.tcVenta > 0) setTipoCambioHospedaje(sel.tcVenta); }
+              if (sel.opcion === 3) { setMonedaHospedaje("USD"); setMonedaConsumo("USD"); if (sel.tcCompra > 0) setTipoCambioConsumo(sel.tcCompra); }
+            }
+            setPreCuentaVista(true);
+          }} />
         )}
 
         {reservaSel && folio && !cargandoFolio && preCuentaVista && (
@@ -3171,6 +3200,10 @@ function CheckoutPantalla() {
             <button onClick={() => setPreCuentaVista(false)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer", marginBottom: 12, padding: 0 }}>
               ↩️ Volver a la pre-cuenta
             </button>
+            {opcionPago > 0 && <div style={{ background: "rgba(201,162,75,0.15)", border: `1px solid ${T.gold}`, borderRadius: 10, padding: "10px 12px", marginBottom: 14, fontSize: 13.5, fontWeight: 700 }}>
+              Forma de pago elegida: {opcionPago === 1 ? "1. En 2 monedas (hospedaje en US$, consumo en S/)" : opcionPago === 2 ? "2. Todo en soles" : "3. Todo en dólares"}
+              <span style={{ display: "block", fontWeight: 400, fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}>Las monedas y el tipo de cambio de abajo ya quedaron marcados según esta opción; el comprobante sale así.</span>
+            </div>}
 
             <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 18 }}>
               Tipo de cambio referencial de hoy: <strong style={{ color: T.ivory }}>S/ {fmt(tipoCambioRef)}</strong> por US$ 1
