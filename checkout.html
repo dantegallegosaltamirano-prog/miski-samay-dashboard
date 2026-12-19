@@ -250,15 +250,22 @@ function BotonModalidadCobro({ reservaId, canal, actual, onCambio }) {
   );
 }
 
+// Tipos de cambio de la pre-cuenta guardados por reserva (19 dic, Dante): no se pierden al salir, volver o imprimir.
+function tcGuardado(clave) { try { return JSON.parse(localStorage.getItem("ms_tc_precuenta_" + clave) || "null"); } catch (_) { return null; } }
+function guardarTc(clave, venta, compra) { try { localStorage.setItem("ms_tc_precuenta_" + clave, JSON.stringify({ venta, compra, en: Date.now() })); } catch (_) {} }
 function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
   const hospedajeUsd = Number(folio.montoAlojamientoUsd) || 0;
   const detalle = Array.isArray(folio.detalleConsumos) ? folio.detalleConsumos : [];
   const totalConsumoSoles = detalle.reduce((a, it) => a + (Number(it.subtotal) || 0), 0);
   // Formas de pago (19 dic, Dante): 2 monedas / todo en soles / todo en dólares.
   // Los tipos de cambio se editan arriba y NO se imprimen.
+  const claveTc = String(reservaSel.reserva_id || reservaSel.codigo || "");
+  const tcG = tcGuardado(claveTc);
   const tcInicial = Number(new URLSearchParams(window.location.search).get("tc")) || Number(folio.tipoCambio) || 0;
-  const [tcVenta, setTcVenta] = useState(tcInicial ? String(tcInicial) : "");   // US$ → S/
-  const [tcCompra, setTcCompra] = useState(tcInicial ? String(tcInicial) : ""); // S/ → US$
+  const [tcVenta, setTcVenta] = useState(tcG && tcG.venta ? String(tcG.venta) : tcInicial ? String(tcInicial) : "");   // US$ → S/
+  const [tcCompra, setTcCompra] = useState(tcG && tcG.compra ? String(tcG.compra) : tcInicial ? String(tcInicial) : ""); // S/ → US$
+  const [tcGuardadoOk, setTcGuardadoOk] = useState(!!tcG);
+  useEffect(() => { if (!claveTc) return; const t = setTimeout(() => { guardarTc(claveTc, tcVenta, tcCompra); setTcGuardadoOk(true); }, 500); return () => clearTimeout(t); }, [tcVenta, tcCompra]);
   const adelantoUsd = Number(folio.adelantoPagado) || 0;
   const saldoHospUsd = Math.max(0, round2(hospedajeUsd - adelantoUsd));
   const tv = Number(tcVenta) || 0, tcp = Number(tcCompra) || 0;
@@ -350,7 +357,7 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
         );
       })()}
       <div style={{ background: T.card, border: `1px solid ${T.gold}`, borderRadius: 12, padding: "10px 14px", marginBottom: 12, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "end" }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: T.gold, flexBasis: "100%" }}>💱 Tipos de cambio del día <span style={{ color: T.ivoryMuted, fontWeight: 400 }}>(no salen en la impresión)</span></div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: T.gold, flexBasis: "100%" }}>💱 Tipos de cambio del día <span style={{ color: T.ivoryMuted, fontWeight: 400 }}>(no salen en la impresión)</span>{tcGuardadoOk && <span style={{ color: T.green, fontWeight: 600, marginLeft: 8 }}>✓ Guardado en la ficha</span>}</div>
         <label style={{ fontSize: 11, color: T.ivoryMuted }}>Dólares a soles (venta)<br/><input type="number" min="0" step="0.001" value={tcVenta} onChange={(e) => setTcVenta(e.target.value)} style={{ width: 120, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 8px", color: T.ivory, fontSize: 14, marginTop: 3 }} /></label>
         <label style={{ fontSize: 11, color: T.ivoryMuted }}>Soles a dólares (compra)<br/><input type="number" min="0" step="0.001" value={tcCompra} onChange={(e) => setTcCompra(e.target.value)} style={{ width: 120, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 8px", color: T.ivory, fontSize: 14, marginTop: 3 }} /></label>
       </div>
@@ -501,7 +508,7 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
       </div>
 
       <div style={{ display: "flex", gap: 10 }}>
-        <button onClick={() => window.print()} style={{
+        <button onClick={() => { guardarTc(claveTc, tcVenta, tcCompra); setTcGuardadoOk(true); setTimeout(() => window.print(), 50); }} style={{
           flex: 1, background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory,
           borderRadius: 10, padding: "12px 0", fontWeight: 700, fontSize: 13.5, cursor: "pointer",
         }}>
@@ -1700,9 +1707,13 @@ function repartirRedondeado(valoresBrutos, totalFinal) {
 function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onContinuar, onFolioActualizado }) {
   const domos = folioCombo.domos;
   // Formas de pago (19 dic, Dante), igual que en el check-out de un solo domo
+  const claveTc = "combo_" + domos.map((d) => d.reservaId).sort().join("_");
+  const tcG = tcGuardado(claveTc);
   const tcInicial = Number(new URLSearchParams(window.location.search).get("tc")) || Number(folioCombo.tipoCambio) || 0;
-  const [tcVenta, setTcVenta] = useState(tcInicial ? String(tcInicial) : "");
-  const [tcCompra, setTcCompra] = useState(tcInicial ? String(tcInicial) : "");
+  const [tcVenta, setTcVenta] = useState(tcG && tcG.venta ? String(tcG.venta) : tcInicial ? String(tcInicial) : "");
+  const [tcCompra, setTcCompra] = useState(tcG && tcG.compra ? String(tcG.compra) : tcInicial ? String(tcInicial) : "");
+  const [tcGuardadoOk, setTcGuardadoOk] = useState(!!tcG);
+  useEffect(() => { const t = setTimeout(() => { guardarTc(claveTc, tcVenta, tcCompra); setTcGuardadoOk(true); }, 500); return () => clearTimeout(t); }, [tcVenta, tcCompra]);
   const [eligiendoPago, setEligiendoPago] = useState(false);
   const saldoHospUsd = Math.max(0, round2((Number(folioCombo.montoAlojamientoUsdTotal) || 0) - (Number(folioCombo.adelantoPagadoTotal) || 0)));
   const consSoles = Number(folioCombo.totalConsumosSolesTotal) || 0;
@@ -1886,7 +1897,7 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
       </div>
 
       <div style={{ background: T.card, border: `1px solid ${T.gold}`, borderRadius: 12, padding: "10px 14px", marginBottom: 12, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "end" }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: T.gold, flexBasis: "100%" }}>💱 Tipos de cambio del día</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: T.gold, flexBasis: "100%" }}>💱 Tipos de cambio del día{tcGuardadoOk && <span style={{ color: T.green, fontWeight: 600, marginLeft: 8 }}>✓ Guardado en la ficha</span>}</div>
         <label style={{ fontSize: 11, color: T.ivoryMuted }}>Dólares a soles (venta)<br/><input type="number" min="0" step="0.001" value={tcVenta} onChange={(e) => setTcVenta(e.target.value)} style={{ width: 120, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 8px", color: T.ivory, fontSize: 14, marginTop: 3 }} /></label>
         <label style={{ fontSize: 11, color: T.ivoryMuted }}>Soles a dólares (compra)<br/><input type="number" min="0" step="0.001" value={tcCompra} onChange={(e) => setTcCompra(e.target.value)} style={{ width: 120, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 8px", color: T.ivory, fontSize: 14, marginTop: 3 }} /></label>
       </div>
