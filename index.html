@@ -1000,6 +1000,7 @@ const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" })
 const [inicio, setInicio] = useState(calSumar(hoy, -1));
 const [datos, setDatos] = useState(null);
 const [sel, setSel] = useState(null); // { b, dm }
+useEffect(() => { const f = (e) => { const b = e.detail && e.detail.b; if (b) setSel({ b, dm: (b.domos || [])[0] || "" }); }; window.addEventListener("miski-abrir-ficha", f); return () => window.removeEventListener("miski-abrir-ficha", f); }, []);
 const fichaUrl = React.useRef(new URLSearchParams(window.location.search).get("ficha"));
 useEffect(() => {
 if (!fichaUrl.current || !datos || !Array.isArray(datos.reservas)) return;
@@ -1079,10 +1080,157 @@ onCambio={recargar} />}
 // Aviso de reservas nuevas de Areca (últimas 48 h), 18 dic
 // Reservas por confirmar (18 dic, Dante): las nuevas reservas con su botón para
 // enviar la confirmación (WhatsApp / correo). Las ya confirmadas se ocultan.
+// ===== Panel de negocio del Dashboard (19 dic, Dante; benchmark Cloudbeds / Little Hotelier) =====
+// Una sola lectura de Areca: desde el 1.º del mes pasado hasta 1 año adelante.
+let NEGOCIO_CACHE = null;
+function hoyLimaISO() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }); }
+function cargarNegocio(forzar) {
+if (NEGOCIO_CACHE && !forzar) return NEGOCIO_CACHE;
+const h = hoyLimaISO();
+const d = new Date(h.slice(0, 7) + "-01T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1);
+const desde = d.toISOString().slice(0, 10), hasta = calSumar(h, 365);
+NEGOCIO_CACHE = Promise.all([
+fetch(`${API_BASE_URL}/api/areca-panel/reservas?desde=${desde}&hasta=${hasta}`).then((r) => r.json()),
+fetch(`${API_BASE_URL}/api/tipo-cambio`).then((r) => r.json()).catch(() => ({})),
+]).then(([d, tc]) => ({ reservas: (d.reservas || []).filter((b) => !b.cancelada && b.estado !== "ARCHIVED"), domos: d.domos || [], tc: Number(tc.tipoCambio || tc.venta || tc.tc) || 3.4 }))
+.catch(() => { NEGOCIO_CACHE = null; return { reservas: [], domos: [], tc: 3.4, error: true }; });
+return NEGOCIO_CACHE;
+}
+function useNegocio() {
+const [d, setD] = useState(null);
+useEffect(() => { let vivo = true; cargarNegocio().then((x) => vivo && setD(x)); const t = setInterval(() => cargarNegocio(true).then((x) => vivo && setD(x)), 10 * 60000); return () => { vivo = false; clearInterval(t); }; }, []);
+return d;
+}
+// Montos por reserva según las reglas de cada OTA (Dante 18 dic), en US$
+function montosReserva(b, tc) {
+const k = calCanal(b.canal).k;
+let t = Number(b.total) || 0; if (b.moneda === "PEN") t = t / tc;
+const m = String(b.notas || "").match(/OTA\s*Commission[^0-9]*([0-9][0-9,]*\.?[0-9]*)/i);
+let comOta = m ? Number(m[1].replace(/,/g, "")) : 0; if (b.moneda === "PEN") comOta = comOta / tc;
+if (k === "booking") return { bruto: t * 1.2, comision: t * 1.1 * 0.18 };      // Areca = subtotal; huésped paga +10 % +10 %
+if (k === "expedia") return { bruto: t + comOta, comision: comOta };          // Areca = neto al hotel
+return { bruto: t, comision: 0 };
+}
+function nochesEn(ll, sa, ini, fin) { // noches de [ll, sa) dentro de [ini, fin)
+const a = ll > ini ? ll : ini, z = sa < fin ? sa : fin;
+return a < z ? Math.round((new Date(z + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 86400000) : 0;
+}
+function abrirFicha(b) { window.dispatchEvent(new CustomEvent("miski-abrir-ficha", { detail: { b } })); }
+const usd = (v) => "US$ " + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+
+function BuscadorHuesped() {
+const d = useNegocio();
+const [q, setQ] = useState("");
+const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const ws = norm(q).split(/\s+/).filter(Boolean);
+const res = !d || ws.length === 0 ? [] : d.reservas.filter((b) => { const n = norm([b.huesped, ...(b.huespedes_lista || []).map((x) => x.nombre), b.referencia, b.ref_canal, b.codigo].join(" ")); return ws.every((w) => n.includes(w)); })
+.sort((a, b) => Math.abs(new Date(a.llegada) - Date.now()) - Math.abs(new Date(b.llegada) - Date.now())).slice(0, 8);
+const f = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
+return (
+<div style={{ position: "relative", marginBottom: 16 }}>
+<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 Buscar huésped por nombre, apellido o n.º de reserva…" onKeyDown={(e) => { if (e.key === "Enter" && res[0]) { abrirFicha(res[0]); setQ(""); } if (e.key === "Escape") setQ(""); }}
+style={{ width: "100%", background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 12, padding: "11px 14px", fontSize: 14 }} />
+{ws.length > 0 && <div style={{ position: "absolute", left: 0, right: 0, top: "100%", zIndex: 20, background: T.card, border: `1px solid ${T.gold}`, borderRadius: 10, marginTop: 4, overflow: "hidden" }}>
+{!d && <div style={{ padding: 10, fontSize: 12.5, color: T.ivoryMuted }}>Cargando…</div>}
+{d && !res.length && <div style={{ padding: 10, fontSize: 12.5, color: T.ivoryMuted }}>Sin resultados (busca desde el mes pasado hasta 1 año adelante).</div>}
+{res.map((b) => { const c = calCanal(b.canal); return <div key={b.areca_id} onClick={() => { abrirFicha(b); setQ(""); }} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 12px", cursor: "pointer", borderTop: `1px solid ${T.cardBorder}`, fontSize: 13 }}
+onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(201,162,75,0.12)")} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
+<span><b>{b.huesped || "Sin nombre"}</b> <span style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 7px", fontSize: 10.5, fontWeight: 700 }}>{c.n}</span></span>
+<span style={{ color: T.ivoryMuted, whiteSpace: "nowrap" }}>{(b.domos || []).join(", ")} · {f(b.llegada)} → {f(b.salida)}</span></div>; })}
+</div>}
+</div>
+);
+}
+
+function PorCobrar() {
+const d = useNegocio();
+const [ota, setOta] = useState(null);
+useEffect(() => { fetch(`${API_BASE_URL}/api/cobros-ota`).then((r) => r.json()).then((x) => setOta((Array.isArray(x) ? x : []).filter((c) => c.estado === "pendiente"))).catch(() => setOta([])); }, []);
+if (!d) return <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 14, fontSize: 12.5, color: T.ivoryMuted }}>Cargando por cobrar…</div>;
+const h = hoyLimaISO(), en7 = calSumar(h, 7);
+const lista = d.reservas.filter((b) => (Number(b.saldo) || 0) > 0.5 && b.salida >= h && b.llegada <= en7 && !/OTA\s*collect|collects payment from traveler/i.test(b.notas || ""))
+.sort((a, b) => a.llegada.localeCompare(b.llegada));
+const aUsd = (b) => (b.moneda === "PEN" ? Number(b.saldo) / d.tc : Number(b.saldo));
+const totH = lista.reduce((s, b) => s + aUsd(b), 0);
+const totOta = (ota || []).reduce((s, c) => s + (c.moneda === "PEN" ? Number(c.monto_esperado || 0) / d.tc : Number(c.monto_esperado || 0)), 0);
+const f = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
+return (
+<div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 14 }}>
+<div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>💰 Por cobrar</div>
+<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+<div style={{ background: T.bg, borderRadius: 10, padding: "8px 10px" }}><div style={{ fontSize: 10.5, color: T.ivoryMuted, textTransform: "uppercase" }}>Huéspedes (en casa y 7 días)</div><div style={{ fontSize: 19, fontWeight: 800, color: totH > 0 ? T.amber : T.green }}>{usd(totH)}</div></div>
+<a href="cobros-ota.html" style={{ background: T.bg, borderRadius: 10, padding: "8px 10px", textDecoration: "none", color: T.ivory }}><div style={{ fontSize: 10.5, color: T.ivoryMuted, textTransform: "uppercase" }}>Depósitos de OTA pendientes ({ota ? ota.length : "…"})</div><div style={{ fontSize: 19, fontWeight: 800, color: T.gold }}>{ota ? usd(totOta) : "…"}</div></a>
+</div>
+{lista.slice(0, 6).map((b) => { const enCasa = b.llegada <= h; return <div key={b.areca_id} onClick={() => abrirFicha(b)} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, padding: "5px 0", borderTop: `1px solid ${T.cardBorder}`, cursor: "pointer" }}>
+<span><b>{b.huesped}</b> <span style={{ color: T.ivoryMuted }}>· {(b.domos || []).join(", ")} · {enCasa ? "en casa, sale " + f(b.salida) : "llega " + f(b.llegada)}</span></span>
+<b style={{ color: T.amber, whiteSpace: "nowrap" }}>{b.moneda === "PEN" ? "S/" : "US$"} {Number(b.saldo).toFixed(2)}</b></div>; })}
+{lista.length > 6 && <div style={{ fontSize: 11.5, color: T.ivoryMuted, paddingTop: 4 }}>y {lista.length - 6} más</div>}
+{!lista.length && <div style={{ fontSize: 12.5, color: T.green }}>✓ Nadie en casa ni por llegar esta semana tiene saldo pendiente.</div>}
+</div>
+);
+}
+
+function PanelNegocio() {
+const d = useNegocio();
+if (!d) return <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 14, fontSize: 12.5, color: T.ivoryMuted, marginBottom: 24 }}>Cargando indicadores…</div>;
+const h = hoyLimaISO();
+const ini = h.slice(0, 7) + "-01";
+const sig = (() => { const x = new Date(ini + "T12:00:00Z"); x.setUTCMonth(x.getUTCMonth() + 1); return x.toISOString().slice(0, 10); })();
+const ant = (() => { const x = new Date(ini + "T12:00:00Z"); x.setUTCMonth(x.getUTCMonth() - 1); return x.toISOString().slice(0, 10); })();
+const nDomos = d.domos.length || 6;
+function calc(a, z) {
+const dias = nochesEn(a, z, a, z); const porCanal = {};
+let noches = 0, bruto = 0, comision = 0;
+for (const b of d.reservas) {
+const m = montosReserva(b, d.tc);
+const lineas = Object.values(b.por_domo || {}).length ? Object.values(b.por_domo) : [{ llegada: b.llegada, salida: b.salida }]; const totNoches = lineas.reduce((s, x) => s + nochesEn(x.llegada || b.llegada, x.salida || b.salida, "0000", "9999"), 0) || 1;
+const nm = lineas.reduce((s, x) => s + nochesEn(x.llegada || b.llegada, x.salida || b.salida, a, z), 0);
+if (!nm) continue;
+const fr = nm / totNoches; const c = calCanal(b.canal);
+noches += nm; bruto += m.bruto * fr; comision += m.comision * fr;
+const pc = porCanal[c.k] || (porCanal[c.k] = { c, reservas: 0, noches: 0, bruto: 0, comision: 0 });
+pc.reservas += 1; pc.noches += nm; pc.bruto += m.bruto * fr; pc.comision += m.comision * fr;
+}
+return { dias, noches, bruto, comision, ocup: noches / (nDomos * dias), adr: noches ? bruto / noches : 0, revpar: bruto / (nDomos * dias), canales: Object.values(porCanal).sort((x, y) => y.bruto - x.bruto) };
+}
+const act = calc(ini, sig), prev = calc(ant, ini);
+const mes = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("es-PE", { month: "long" });
+const delta = (a, b) => { if (!b) return null; const p = (a - b) / b * 100; return <span style={{ fontSize: 11, color: p >= 0 ? T.green : "#D98A7D", fontWeight: 700 }}>{p >= 0 ? "▲" : "▼"} {Math.abs(p).toFixed(0)}% vs {mes(ant)}</span>; };
+const kpi = (t, v, a, b) => <div style={{ background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 12px" }}>
+<div style={{ fontSize: 10.5, color: T.ivoryMuted, textTransform: "uppercase", letterSpacing: 0.5 }}>{t}</div><div style={{ fontSize: 22, fontWeight: 800, color: T.gold, margin: "2px 0" }}>{v}</div>{delta(a, b)}</div>;
+const th = { fontSize: 10.5, color: T.ivoryMuted, padding: "5px 6px", textAlign: "right", borderBottom: `1px solid ${T.cardBorder}`, fontWeight: 600 };
+const td = { padding: "6px", textAlign: "right", borderBottom: `1px dashed ${T.cardBorder}` };
+return (
+<div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 24 }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+<div style={{ fontSize: 15, fontWeight: 600 }}>📊 Indicadores de {mes(ini)} <span style={{ fontSize: 12, color: T.ivoryMuted, fontWeight: 400 }}>(todo lo reservado del mes, según Areca · US$)</span></div>
+<a href="analisis.html" style={{ fontSize: 12.5, color: T.gold }}>Ver análisis completo</a>
+</div>
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
+{kpi("Ocupación", (act.ocup * 100).toFixed(0) + "%", act.ocup, prev.ocup)}
+{kpi("Tarifa promedio (ADR)", usd(act.adr), act.adr, prev.adr)}
+{kpi("Ingreso por domo (RevPAR)", usd(act.revpar), act.revpar, prev.revpar)}
+{kpi("Ingresos del mes", usd(act.bruto), act.bruto, prev.bruto)}
+</div>
+<div style={{ fontSize: 13, fontWeight: 600, margin: "16px 0 6px" }}>Ventas por canal · {mes(ini)}</div>
+<table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+<thead><tr><th style={{ ...th, textAlign: "left" }}>Canal</th><th style={th}>Reservas</th><th style={th}>Noches</th><th style={th}>Venta</th><th style={th}>Comisión</th><th style={th}>Neto hotel</th><th style={th}>% ventas</th></tr></thead>
+<tbody>{act.canales.map((x) => <tr key={x.c.k}>
+<td style={{ ...td, textAlign: "left" }}><span style={{ background: x.c.bg, color: x.c.fg, borderRadius: 10, padding: "1px 8px", fontSize: 11, fontWeight: 700 }}>{x.c.n}</span></td>
+<td style={td}>{x.reservas}</td><td style={td}>{x.noches}</td><td style={td}>{usd(x.bruto)}</td><td style={{ ...td, color: x.comision ? "#D98A7D" : T.ivoryMuted }}>{x.comision ? usd(x.comision) : "—"}</td>
+<td style={{ ...td, fontWeight: 700, color: T.green }}>{usd(x.bruto - x.comision)}</td><td style={td}>{act.bruto ? (x.bruto / act.bruto * 100).toFixed(0) + "%" : "—"}</td></tr>)}
+<tr><td style={{ ...td, textAlign: "left", fontWeight: 700 }}>Total</td><td style={td}></td><td style={{ ...td, fontWeight: 700 }}>{act.noches}</td><td style={{ ...td, fontWeight: 700 }}>{usd(act.bruto)}</td><td style={{ ...td, fontWeight: 700 }}>{usd(act.comision)}</td><td style={{ ...td, fontWeight: 800, color: T.green }}>{usd(act.bruto - act.comision)}</td><td style={td}></td></tr>
+</tbody></table>
+<div style={{ fontSize: 10.5, color: T.ivoryMuted, marginTop: 6 }}>Booking: venta = tarifa + 10 % servicio + 10 % impuesto; comisión 18 % de tarifa + servicio. Expedia: venta = neto + comisión. Reservas que cruzan meses se reparten por noches. Otros canales sin comisión registrada.</div>
+</div>
+);
+}
+
 function ReservasNuevas() {
 const [lista, setLista] = useState(null);
 const [conf, setConf] = useState(null); // { id, t }
 const [verEnviadas, setVerEnviadas] = useState(false);
+const [verTodas, setVerTodas] = useState(false);
 const cargar = () => {
 const desde = new Date(Date.now() - 14 * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
@@ -1099,26 +1247,24 @@ const enviadas = lista.filter((b) => b.confirmacion_enviada_en);
 const f = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
 const hace = (iso) => { const h = Math.round((Date.now() - new Date(iso)) / 3600000); return h < 1 ? "hace minutos" : h < 48 ? `hace ${h} h` : `hace ${Math.round(h / 24)} días`; };
 const fila = (b, enviada) => { const c = calCanal(b.canal); const id = idDe(b);
-return <div key={b.areca_id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "center", padding: "7px 0", borderTop: `1px solid ${T.cardBorder}`, opacity: enviada ? 0.6 : 1 }}>
-<div style={{ fontSize: 12.5, minWidth: 0 }}>
-<b style={{ fontSize: 13.5 }}>{b.huesped || "Sin nombre"}</b> <span style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 8px", fontSize: 11, fontWeight: 700, marginLeft: 4 }}>{c.n}</span>
-<div style={{ color: T.ivoryMuted, marginTop: 2 }}>{(b.domos || []).join(", ") || "—"} · {f(b.llegada)} → {f(b.salida)}{b.total != null ? ` · ${b.moneda === "PEN" ? "S/" : "US$"} ${Number(b.total).toFixed(2)}` : ""}{b.creado ? ` · reservó ${hace(b.creado)}` : ""}</div>
-</div>
-{enviada ? <span style={{ fontSize: 12, color: T.green, fontWeight: 700, whiteSpace: "nowrap" }}>✓ Enviada{b.confirmacion_medio ? ` (${b.confirmacion_medio})` : ""}</span>
-: id ? <button onClick={() => setConf({ id, t: Date.now() })} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "7px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", whiteSpace: "nowrap" }}>✉️ Confirmar</button>
-: <span style={{ fontSize: 11.5, color: T.ivoryMuted }}>Sincronizando…</span>}
+return <div key={b.areca_id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "4px 0", borderTop: `1px solid ${T.cardBorder}`, opacity: enviada ? 0.6 : 1, fontSize: 12.5 }}>
+<span style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 7px", fontSize: 10.5, fontWeight: 700, flexShrink: 0 }}>{c.n}</span>
+<span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><b>{b.huesped || "Sin nombre"}</b> <span style={{ color: T.ivoryMuted }}>· {(b.domos || []).join(", ") || "—"} · {f(b.llegada)}{b.creado ? ` · ${hace(b.creado)}` : ""}</span></span>
+{enviada ? <span style={{ fontSize: 11.5, color: T.green, fontWeight: 700, whiteSpace: "nowrap" }}>✓{b.confirmacion_medio ? ` ${b.confirmacion_medio}` : ""}</span>
+: id ? <button onClick={() => setConf({ id, t: Date.now() })} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 7, padding: "3px 9px", fontWeight: 800, fontSize: 11.5, cursor: "pointer", whiteSpace: "nowrap" }}>✉️ Confirmar</button>
+: <span style={{ fontSize: 11, color: T.ivoryMuted }}>Sincronizando…</span>}
 </div>; };
 return (
-<div style={{ background: "rgba(201,162,75,0.08)", border: "1px solid rgba(201,162,75,0.4)", borderRadius: 16, padding: 16, marginBottom: 24 }}>
-<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-<div style={{ fontSize: 15, fontWeight: 600 }}>✉️ Reservas por confirmar: <span style={{ color: pendientes.length ? T.amber : T.green }}>{pendientes.length}</span></div>
+<div style={{ background: "rgba(201,162,75,0.08)", border: "1px solid rgba(201,162,75,0.4)", borderRadius: 16, padding: 14 }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+<div style={{ fontSize: 14, fontWeight: 600 }}>✉️ Reservas por confirmar: <span style={{ color: pendientes.length ? T.amber : T.green }}>{pendientes.length}</span></div>
 <div style={{ display: "flex", gap: 12, fontSize: 12.5 }}>
-{enviadas.length > 0 && <button onClick={() => setVerEnviadas(!verEnviadas)} style={{ background: "transparent", border: "none", color: T.ivoryMuted, cursor: "pointer", fontSize: 12.5, textDecoration: "underline" }}>{verEnviadas ? "Ocultar" : "Ver"} {enviadas.length} ya confirmada(s)</button>}
-<a href="reservas.html" style={{ color: T.gold }}>Todas las reservas</a></div>
+{enviadas.length > 0 && <button onClick={() => setVerEnviadas(!verEnviadas)} style={{ background: "transparent", border: "none", color: T.ivoryMuted, cursor: "pointer", fontSize: 12, textDecoration: "underline" }}>{verEnviadas ? "Ocultar" : "Ver"} {enviadas.length} enviada(s)</button>}
+<a href="reservas.html" style={{ color: T.gold }}>Todas</a></div>
 </div>
 {!pendientes.length && <div style={{ fontSize: 12.5, color: T.green }}>✓ Todas las reservas nuevas ya tienen su confirmación enviada.</div>}
-{pendientes.slice(0, 15).map((b) => fila(b, false))}
-{pendientes.length > 15 && <div style={{ fontSize: 12, color: T.ivoryMuted, paddingTop: 6 }}>y {pendientes.length - 15} más: aparecen aquí a medida que confirmas.</div>}
+{pendientes.slice(0, verTodas ? 15 : 5).map((b) => fila(b, false))}
+{pendientes.length > 5 && <button onClick={() => setVerTodas(!verTodas)} style={{ background: "transparent", border: "none", color: T.gold, cursor: "pointer", fontSize: 12, padding: "4px 0" }}>{verTodas ? "Ver menos" : `Ver ${Math.min(pendientes.length, 15) - 5} más`}</button>}
 {verEnviadas && enviadas.slice(0, 15).map((b) => fila(b, true))}
 {conf && <iframe title="Confirmación" src={`reservas.html?confirmar=${conf.id}&t=${conf.t}`} allowtransparency="true" style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", border: "none", zIndex: 70, background: "transparent", colorScheme: "normal" }} />}
 </div>
@@ -1307,8 +1453,13 @@ Valle Sagrado
 ) : (
 <React.Fragment>
 
+<BuscadorHuesped />
 <CalendarioDomos />
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, marginBottom: 24, alignItems: "start" }}>
 <ReservasNuevas />
+<PorCobrar />
+</div>
+<PanelNegocio />
 {false && /* 19 dic (Dante): oculto, el calendario ya lo cubre */ <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 32 }}>
 <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Movimiento de huéspedes</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 12 }}>
