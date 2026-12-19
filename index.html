@@ -1309,7 +1309,7 @@ Valle Sagrado
 
 <CalendarioDomos />
 <ReservasNuevas />
-<div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 32 }}>
+{false && /* 19 dic (Dante): oculto, el calendario ya lo cubre */ <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 32 }}>
 <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Movimiento de huéspedes</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 12 }}>
 {movimiento.map((d, idx) => (
@@ -1362,9 +1362,9 @@ borderRadius: 12, padding: 10
 </div>
 </div>
 )}
-</div>
+</div>}
 
-<div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 32 }}>
+{false && <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 32 }}>
 <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 2 }}>Consumos — huéspedes alojados ({huespedesAlojados.length})</div>
 <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 14 }}>Desde que se completa el check-in hasta que se cierra el check-out. Aparecen aquí sin importar el día de llegada o salida.</div>
 {huespedesAlojados.length === 0 && <div style={{ fontSize: 12, color: T.ivoryMuted }}>Nadie alojado en este momento.</div>}
@@ -1391,7 +1391,7 @@ Domo {h.codigo}{h.canal_origen ? ` · ${h.canal_origen}` : ""}{salidaStr ? ` · 
 );
 })}
 </div>
-</div>
+</div>}
 
 <div style={{ display: MOSTRAR_ESTADO_HOUSEKEEPING ? "block" : "none", background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginBottom: 32 }}>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
@@ -1449,8 +1449,8 @@ border: staffSeleccionado ? "none" : `1px solid ${T.cardBorder}`,
 </div>
 </div>
 
-<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 24 }}>
-<section>
+<div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 24 }}>
+{false && <section>
 <ColumnHeader title="Llegadas del día" count={llegadas.length} />
 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
 {llegadas.length === 0 && <EmptyState texto="Sin llegadas registradas para hoy." />}
@@ -1481,7 +1481,7 @@ border: l._tomado || l.estado === "check_in" ? `1px solid ${T.cardBorder}` : "no
 </div>
 ))}
 </div>
-</section>
+</section>}
 
 <section>
 <ColumnHeader title="Actividad en vivo" count={actividad.filter((a) => a.estado === "pendiente").length} />
@@ -1515,14 +1515,14 @@ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, paddi
 })()}
 </div>
 </section>
-<section>
+{false && <section>
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 16, marginTop: 16, display: "flex", gap: 12, alignItems: "center" }}>
 <span>🌙</span>
 <p style={{ color: T.ivoryMuted, fontSize: 11.5, margin: 0 }}>
 {domoUltimaSync ? `Sincronización con Aloha (iCal) activa — última actualización hace ${minutosDesde(domoUltimaSync)} min.` : "Sin sincronización iCal registrada todavía."}
 </p>
 </div>
-</section>
+</section>}
 </div>
 </React.Fragment>
 )}
