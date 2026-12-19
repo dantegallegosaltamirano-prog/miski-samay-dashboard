@@ -971,7 +971,8 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 : <ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={null} />}</div>}
 
 {/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
-{!panel && <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />}
+{!panel && !b.soloApp && <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />}
+{!panel && b.soloApp && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 12 }}>Estadía pasada registrada en la app (anterior a Areca o ya fuera de su ventana): no se edita en Areca desde aquí.</div>}
 
 {/* Desglose por habitación */}
 <div style={{ ...caja, marginTop: 12, padding: 0, overflowX: "auto" }}>
