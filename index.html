@@ -671,7 +671,18 @@ background: ext ? T.gold : dentro ? "rgba(201,162,75,0.22)" : "transparent", col
 
 // Nueva reserva desde la app (18 dic, Dante): se crea EN ARECA, que bloquea el
 // domo en todos los canales al instante; la app la recibe en segundos.
+// Cerrar una ventana tocando el fondo (20 dic): en celular el mismo toque que la abre
+// llegaba al fondo y la cerraba al instante. Solo cierra si el toque EMPIEZA y termina
+// en el fondo, y no en el primer medio segundo.
+function useCierreFondo(onCerrar) {
+const abierta = React.useRef(Date.now()); const enFondo = React.useRef(false);
+return {
+onPointerDown: (e) => { enFondo.current = e.target === e.currentTarget; },
+onClick: (e) => { if (e.target === e.currentTarget && enFondo.current && Date.now() - abierta.current > 500) onCerrar(); enFondo.current = false; },
+};
+}
 function NuevaReserva({ inicial, onCerrar, onCreada }) {
+const fondo = useCierreFondo(onCerrar);
 const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 const llegada0 = (inicial && inicial.llegada) || hoy;
 const [f, setF] = useState({ checkIn: llegada0, checkOut: calSumar(llegada0, 1), adultos: "2", ninos: "", nombre: "", apellido: "", email: "", telefono: "", documentoTipo: "", documento: "", nacionalidad: "", referido: "", referidoOtro: "", estado: "CONFIRMED", notas: "", pagoTipo: "", pagoMonto: "", cuentaId: "", pagoDetalle: "" });
@@ -733,7 +744,7 @@ const totalRef = totalAcordado > 0 ? totalAcordado : cot && cot.total != null ? 
 const pagoOk = !f.pagoTipo || f.pagoTipo === "hotel" || (f.cuentaId && (f.pagoTipo === "total" ? totalRef > 0 : Number(f.pagoMonto) > 0));
 const puedeCrear = pagoOk && f.pagoTipo && fechasOk && elegidos.length && Number(f.adultos) >= 1 && f.nombre.trim() && f.apellido.trim() && elegidos.every((dm) => tarifaDe(dm)) && !(f.referido === "Otro (especificar)" && !f.referidoOtro.trim());
 return (
-<div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
+<div {...fondo} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
 <div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(820px, 100%)", maxHeight: "94vh", overflow: "auto", color: T.ivory }}>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
 <div style={{ fontSize: 18, fontWeight: 700 }}>➕ Nueva reserva <span style={{ fontSize: 12, color: T.ivoryMuted, fontWeight: 500 }}>· se crea en Areca y bloquea el domo en todos los canales</span></div>
@@ -831,6 +842,7 @@ return <button key={k} onClick={() => setF({ ...f, pagoTipo: k })} style={{ padd
 
 // Ficha del huésped al hacer clic en el calendario (estilo ficha de Areca + acciones de la app), 18 dic
 function AccionesHuesped({ b, dm, hoy, fc, onCerrar, libres, onCambio }) {
+const fondo = useCierreFondo(onCerrar);
 const c = calCanal(b.canal);
 const canalTxt = c.n + (c.k === "directo" && b.referido ? ` · ${b.referido}` : "");
 const porDomo = b.por_domo || {};
@@ -873,7 +885,7 @@ const acciones = [
 ];
 useEffect(() => { const f = (e) => e.key === "Escape" && onCerrar(); window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, []);
 return (
-<div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
+<div {...fondo} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
 <div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(860px, 100%)", maxHeight: "94vh", overflow: "auto", color: T.ivory }}>
 {/* Encabezado */}
 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
