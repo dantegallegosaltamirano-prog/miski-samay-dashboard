@@ -755,7 +755,7 @@ return (
 <button type="button" onClick={() => setCalAbierto(calAbierto === k ? "" : k)} style={{ ...inp, textAlign: "left", cursor: "pointer", border: `1px solid ${calAbierto === k ? T.gold : T.cardBorder}`, display: "flex", justifyContent: "space-between" }}>
 <span>{new Date(v + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span><span>📅</span></button></label>)}
 {calAbierto && <div style={{ position: "absolute", top: "100%", left: 0, zIndex: 6, marginTop: 4, width: "min(560px, 100%)", background: T.card, border: `1px solid ${T.gold}`, borderRadius: 12, padding: 12, boxShadow: "0 12px 30px rgba(0,0,0,0.5)" }}>
-<RangoFechas key={calAbierto} desde={f.checkIn} hasta={f.checkOut} min={hoy} pasoInicial={calAbierto} onCambio={(a, b) => setF({ ...f, checkIn: a, checkOut: b })} onListo={() => setCalAbierto("")} />
+<RangoFechas key={calAbierto} desde={f.checkIn} hasta={f.checkOut} min={calSumar(hoy, -60)} pasoInicial={calAbierto} onCambio={(a, b) => setF({ ...f, checkIn: a, checkOut: b })} onListo={() => setCalAbierto("")} />
 <div style={{ textAlign: "right", marginTop: 6 }}><button type="button" onClick={() => setCalAbierto("")} style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 6, padding: "4px 12px", cursor: "pointer", fontSize: 12 }}>Cerrar</button></div>
 </div>}
 </div>
