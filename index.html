@@ -297,6 +297,57 @@ const pais = h.nac ? ((PAISES.todos.find((x) => x[0] === h.nac) || [])[1] || h.n
 return [h.doc ? `${t || "Doc."} ${h.doc}` : "", pais].filter(Boolean).join(" · ");
 }
 // Panel de edición dentro de la ficha: cada cambio se envía a Areca (que lo pasa a los canales) y la app se actualiza sola
+// Tarifa por noche en reservas DIRECTAS (22 dic, Dante): editable noche por noche (p. ej. una
+// noche extra a precio promocional). Se guarda en la app y la usa el check-in; Areca no acepta
+// precios propios por API, así que allí se ajusta a mano si hace falta.
+function TarifaDirectaFicha({ b, dm }) {
+const x = (b.por_domo || {})[dm] || {};
+const id = x.reserva_id;
+const ll = x.llegada || b.llegada, sa = x.salida || b.salida;
+const fechas = []; for (let f = ll; f && f < sa; f = calSumar(f, 1)) fechas.push(f);
+const nD = (b.domos || []).length || 1;
+const ref = fechas.length ? (x.total != null ? Number(x.total) : (Number(b.total) || 0) / nD) / fechas.length : 0;
+const [abierto, setAbierto] = useState(false);
+const [vals, setVals] = useState(null);
+const [msg, setMsg] = useState(null);
+useEffect(() => { if (!id) return; fetch(`${API_BASE_URL}/api/reservas/${id}`).then((r) => r.json()).then((d) => {
+const t = d && d.tarifa_acordada ? d.tarifa_acordada : {};
+setVals(Object.fromEntries(fechas.map((f) => [f, t[f] != null ? String(t[f]) : ref ? ref.toFixed(2) : ""])));
+setMsg(d && d.tarifa_acordada ? { ok: true, t: "Tarifa acordada guardada" } : null);
+}).catch(() => setVals({})); }, [id, ll, sa]);
+if (!id || !fechas.length) return null;
+const total = vals ? fechas.reduce((a, f) => a + (Number(vals[f]) || 0), 0) : 0;
+async function guardar() {
+setMsg(null);
+try { const r = await fetch(`${API_BASE_URL}/api/reservas/${id}/tarifa-acordada`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ noches: vals }) });
+const d = await r.json(); if (!d.ok) throw new Error(d.error || "No se pudo guardar"); setMsg({ ok: true, t: "✓ Guardado. El check-in usará estas tarifas." }); }
+catch (e) { setMsg({ ok: false, t: e.message }); }
+}
+const fl = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
+return (
+<div style={{ border: `1px solid ${T.gold}`, borderRadius: 10, padding: 12, background: T.bg, marginTop: 12 }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+<div style={{ fontSize: 10.5, letterSpacing: 0.6, color: T.gold, fontWeight: 700, textTransform: "uppercase" }}>💲 Tarifa por noche (directa) · {dm}</div>
+<button onClick={() => setAbierto(!abierto)} style={{ background: abierto ? T.gold : "transparent", color: abierto ? T.bg : T.gold, border: `1px solid ${T.gold}`, borderRadius: 14, padding: "4px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{abierto ? "Cerrar" : "Editar tarifa"}</button>
+</div>
+{abierto && vals && <div style={{ marginTop: 10 }}>
+{fechas.map((f) => <div key={f} style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0" }}>
+<span style={{ width: 120, fontSize: 12.5 }}>{fl(f)}</span>
+<span style={{ fontSize: 12, color: T.ivoryMuted }}>US$</span>
+<input type="number" min="0" step="1" value={vals[f] || ""} onChange={(e) => setVals({ ...vals, [f]: e.target.value })} style={{ width: 110, background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "6px 8px", fontSize: 13 }} />
+</div>)}
+<div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}>
+<span style={{ fontSize: 12.5 }}>Total: <b style={{ color: T.gold }}>US$ {total.toFixed(2)}</b></span>
+<button onClick={() => { const v = prompt("Precio para TODAS las noches (US$):"); if (v && Number(v) > 0) setVals(Object.fromEntries(fechas.map((f) => [f, String(Number(v))]))); }} style={{ background: "transparent", color: T.ivory, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "6px 10px", fontSize: 12, cursor: "pointer" }}>Mismo precio a todas</button>
+<button onClick={guardar} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "7px 14px", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>Guardar tarifa</button>
+</div>
+<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 6 }}>Precio de referencia de Areca: US$ {ref.toFixed(2)}/noche. Esta tarifa vale en la app (check-in, cobro y comprobante). Si quieres que Areca muestre el mismo saldo, ajústala también en Areca (clic en el precio "por noche" de la reserva).</div>
+</div>}
+{msg && <div style={{ fontSize: 12, marginTop: 6, color: msg.ok ? T.green : "#D98A7D" }}>{msg.t}</div>}
+</div>
+);
+}
+
 function EdicionAreca({ b, dm, libres, onCambio }) {
 const [abierto, setAbierto] = useState("");
 const [viva, setViva] = useState(null);
@@ -728,6 +779,7 @@ const r = await fetch(`${API_BASE_URL}/api/areca-edicion/nueva`, { method: "POST
 checkIn: f.checkIn, checkOut: f.checkOut, adultos: f.adultos, ninos, lineas: lineasEnvio(), estado: f.estado, referido,
 notas: [f.notas, referido ? "Referido: " + referido : "", totalAcordado > 0 ? "Tarifa acordada: " + elegidos.filter((dm) => Number(precios[dm]) > 0).map((dm) => `${dm} US$ ${Number(precios[dm]).toFixed(2)}/noche`).join(", ") + ` (total US$ ${totalAcordado.toFixed(2)})` : "",
 f.pagoTipo === "hotel" ? "Paga en el hotel" : f.pagoTipo === "adelanto" ? `Adelanto US$ ${Number(f.pagoMonto).toFixed(2)}${f.pagoDetalle ? " (" + f.pagoDetalle + ")" : ""}` : f.pagoTipo === "total" ? `Pagó 100%${f.pagoDetalle ? " (" + f.pagoDetalle + ")" : ""}` : ""].filter(Boolean).join(" · "),
+preciosAcordados: Object.fromEntries(elegidos.filter((dm) => Number(precios[dm]) > 0).map((dm) => [dm, Number(precios[dm])])),
 pago: { tipo: f.pagoTipo, monto: f.pagoMonto, cuentaId: f.cuentaId, descripcion: f.pagoDetalle, totalAcordado: totalAcordado || null },
 huesped: { nombre: f.nombre, apellido: f.apellido, email: f.email, telefono: f.telefono, documentoTipo: f.documentoTipo, documento: f.documento, nacionalidad: f.nacionalidad } }) });
 const d = await r.json();
@@ -983,6 +1035,7 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 : <ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={null} />}</div>}
 
 {/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
+{!panel && calCanal(b.canal).k === "directo" && <TarifaDirectaFicha b={b} dm={domoSel} />}
 {!panel && !b.soloApp && <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />}
 {!panel && b.soloApp && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 12 }}>Estadía pasada registrada en la app (anterior a Areca o ya fuera de su ventana): no se edita en Areca desde aquí.</div>}
 

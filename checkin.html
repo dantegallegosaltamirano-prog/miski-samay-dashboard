@@ -126,7 +126,7 @@ setReserva({
 id: data.id, canal: ((!data.canal_origen || data.canal_origen === "Directo") && data.areca_canal) ? data.areca_canal : (data.canal_origen || "Directo"),
 huespedPax: data.adultos || 1, fechas,
 huespedNombre: data.huesped,
-correo: data.huesped_email || "", celular: data.huesped_celular || "", domo: data.domo_codigo || null,
+correo: data.huesped_email || "", celular: data.huesped_celular || "", domo: data.domo_codigo || null, tarifaAcordada: data.tarifa_acordada || null,
 alohaCodigo: data.aloha_codigo || null, alohaTotal: data.aloha_total, alohaPagado: data.aloha_pagado,
 alohaMoneda: data.aloha_moneda || null, alohaAdultos: data.aloha_adultos || null,
 // Areca (desde el 16 dic): canal, tarifa y pago de la reserva
@@ -239,7 +239,8 @@ const divisor = incluye ? 1.2 : 1;
 // Expedia (18 dic, Dante): el total de Areca es el NETO que paga Expedia al hotel;
 // la base es lo que pagó el huésped = neto + comisión (ej. 109.35 + 25.65 = 135).
 const brutoUsd = reserva.canal === "Expedia" && comisionOta != null && totalUsd > 0 ? totalUsd + comisionOta : totalUsd;
-setNoches(reserva.fechas.map((f) => ({ fecha: f, base: brutoUsd > 0 ? (brutoUsd / nN / divisor).toFixed(2) : "", impuesto: "", servicio: "",
+const acord = reserva.canal === "Directo" && reserva.tarifaAcordada ? reserva.tarifaAcordada : null; // tarifa por noche acordada (22 dic)
+setNoches(reserva.fechas.map((f) => ({ fecha: f, base: acord && acord[f] != null ? Number(acord[f]).toFixed(2) : brutoUsd > 0 ? (brutoUsd / nN / divisor).toFixed(2) : "", impuesto: "", servicio: "",
 comision: comisionOta != null && reserva.canal !== "Booking.com" ? (comisionOta / nN).toFixed(2) : "" })));
 if (reserva.correo) setCorreo((v) => v || reserva.correo);
 if (reserva.celular) setCelular((v) => v || reserva.celular);
