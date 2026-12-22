@@ -427,6 +427,11 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
         <div style={{ textAlign: "center", marginBottom: 16 }}>
           <div style={{ fontSize: 15, fontWeight: 700 }}>Miski Samay Domo Boutique</div>
           <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 2 }}>Pre-cuenta — {reservaSel.codigo} · {reservaSel.nombre_completo || "Por confirmar"}</div>
+          {folio.cliente && folio.cliente.fechaLlegada && folio.cliente.fechaSalida && (() => {
+            const fd = (x) => new Date(String(x).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+            const n = Math.round((new Date(String(folio.cliente.fechaSalida).slice(0, 10)) - new Date(String(folio.cliente.fechaLlegada).slice(0, 10))) / 86400000);
+            return <div style={{ fontSize: 12.5, marginTop: 4 }}>Estadía: del {fd(folio.cliente.fechaLlegada)} al {fd(folio.cliente.fechaSalida)} ({n} noche{n === 1 ? "" : "s"})</div>;
+          })()}
         </div>
 
         <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, borderBottom: `1px solid ${T.cardBorder}`, paddingBottom: 6 }}>🏕️ Hospedaje</div>
