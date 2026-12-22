@@ -1100,6 +1100,28 @@ const dias = Array.from({ length: DIAS }, (_, i) => calSumar(inicio, i));
 const domos = datos && datos.domos && datos.domos.length ? datos.domos : ["D1", "D2", "D3", "D4", "D5", "D6"];
 const activas = datos ? datos.reservas.filter((b) => !b.cancelada) : [];
 const ocupado = (dm, d) => activas.find((b) => (b.domos || []).includes(dm) && b.llegada <= d && b.salida > d);
+// Arrastrar una reserva a otro domo (22 dic, Dante): se suelta en la fila del domo nuevo y se pide confirmación.
+const arr = React.useRef(null); const sinClic = React.useRef(false);
+const [arrastre, setArrastre] = useState(null); // { b, de, x, y, sobre }
+const [mover, setMover] = useState(null); // { b, de, a, enviando, error }
+const rangoDe = (b, dm) => { const x = (b.por_domo || {})[dm] || {}; return [x.llegada || b.llegada, x.salida || b.salida]; };
+const libreParaMover = (b, de, a) => { const [ll, sa] = rangoDe(b, de); return !activas.some((o) => (o.domos || []).includes(a) && (o.areca_id !== b.areca_id || a !== de) && (() => { const [l2, s2] = rangoDe(o, a); return l2 < sa && s2 > ll; })()); };
+useEffect(() => {
+const mov = (e) => { const r = arr.current; if (!r) return; if (!r.activo && Math.hypot(e.clientX - r.x, e.clientY - r.y) < 10) return; r.activo = true;
+const el = document.elementFromPoint(e.clientX, e.clientY); const fila = el && el.closest && el.closest("[data-domo]");
+setArrastre({ b: r.b, de: r.de, x: e.clientX, y: e.clientY, sobre: fila ? fila.getAttribute("data-domo") : null }); };
+const fin = () => { const r = arr.current; arr.current = null; if (!r || !r.activo) return; sinClic.current = true; setTimeout(() => (sinClic.current = false), 300);
+setArrastre((st) => { if (st && st.sobre && st.sobre !== r.de) setMover({ b: r.b, de: r.de, a: st.sobre, ok: libreParaMover(r.b, r.de, st.sobre) }); return null; }); };
+window.addEventListener("pointermove", mov); window.addEventListener("pointerup", fin); window.addEventListener("pointercancel", fin);
+return () => { window.removeEventListener("pointermove", mov); window.removeEventListener("pointerup", fin); window.removeEventListener("pointercancel", fin); };
+}, [datos]);
+async function confirmarMover() {
+setMover({ ...mover, enviando: true, error: null });
+try { const r = await fetch(`${API_BASE_URL}/api/areca-edicion/${mover.b.areca_id}/mover`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ de: mover.de, a: mover.a }) });
+const d = await r.json(); if (d.error) throw new Error(d.error);
+setMover({ ...mover, enviando: false, hecho: true }); recargar(); setTimeout(() => setMover(null), 2500); }
+catch (e) { setMover({ ...mover, enviando: false, error: e.message || "Areca no aceptó el cambio" }); }
+}
 const fc = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
 const ini = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 const btn = { background: "transparent", color: T.ivoryMuted, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: "4px 10px", fontSize: 12, cursor: "pointer" };
@@ -1122,9 +1144,9 @@ return (
 <thead><tr><th style={{ ...th, width: 44, textAlign: "left" }}>Domo</th>
 {dias.map((d) => { const dt = new Date(d + "T12:00:00"); return <th key={d} style={{ ...th, color: d === hoy ? T.gold : (dt.getDay() === 0 || dt.getDay() === 6) ? T.ivory : T.ivoryMuted, background: d === hoy ? "rgba(201,162,75,0.12)" : undefined }}>
 <div style={{ fontSize: 9.5 }}>{dt.toLocaleDateString("es-PE", { weekday: "short" })}</div><div>{dt.getDate()}</div></th>; })}</tr></thead>
-<tbody>{domos.map((dm) => <tr key={dm}><td style={{ fontSize: 12, fontWeight: 700, padding: "2px 4px" }}>{dm}</td>
+<tbody>{domos.map((dm) => <tr key={dm} data-domo={dm} style={arrastre && arrastre.sobre === dm && dm !== arrastre.de ? { outline: `2px solid ${libreParaMover(arrastre.b, arrastre.de, dm) ? T.gold : "#D98A7D"}`, outlineOffset: -1 } : undefined}><td style={{ fontSize: 12, fontWeight: 700, padding: "2px 4px" }}>{dm}</td>
 {dias.map((d) => { const b = ocupado(dm, d); const c = b && calCanal(b.canal); const pone = b && (b.llegada === d || d === inicio);
-return <td key={d} onClick={() => b ? setSel({ b, dm }) : setNueva({ domo: dm, llegada: d })} style={{ padding: 1.5, cursor: "pointer" }} title={b ? `${b.huesped || ""} · ${c.n} · ${fc(b.llegada)}–${fc(b.salida)}${(b.saldo || 0) > 0.5 ? " · saldo " + (b.moneda || "USD") + " " + Number(b.saldo).toFixed(2) : ""}` : `Libre: clic para reservar ${dm} desde ${fc(d)}`}>
+return <td key={d} onPointerDown={(e) => { if (b && !b.soloApp && e.pointerType === "mouse") arr.current = { b, de: dm, x: e.clientX, y: e.clientY, activo: false }; }} onClick={() => { if (sinClic.current) return; b ? setSel({ b, dm }) : setNueva({ domo: dm, llegada: d }); }} style={{ padding: 1.5, cursor: b && !b.soloApp ? "grab" : "pointer", userSelect: "none" }} title={b ? `${b.huesped || ""} · ${c.n} · ${fc(b.llegada)}–${fc(b.salida)}${(b.saldo || 0) > 0.5 ? " · saldo " + (b.moneda || "USD") + " " + Number(b.saldo).toFixed(2) : ""}` : `Libre: clic para reservar ${dm} desde ${fc(d)}`}>
 {b ? <div style={{ background: c.bg, color: c.fg, height: 24, borderRadius: 5, fontSize: 10, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>{pone ? ini(b.huesped) : ""}</div>
 : <div className="celda-libre" style={{ height: 24, borderRadius: 5, border: `1px dashed ${T.cardBorder}` }} />}</td>; })}</tr>)}
 <tr><td style={{ fontSize: 10.5, color: T.ivoryMuted, padding: "4px" }}>Libres</td>
@@ -1134,6 +1156,19 @@ return <td key={d} onClick={() => b ? setSel({ b, dm }) : setNueva({ domo: dm, l
 {CAL_CANALES.map((c) => <span key={c.k} style={{ background: c.bg, color: c.fg, borderRadius: 10, padding: "1px 8px", fontSize: 10, fontWeight: 700 }}>{c.n}</span>)}
 <a href="analisis.html?ver=calendario" style={{ marginLeft: "auto", color: T.ivoryMuted, fontSize: 11.5 }}>Haz clic en un huésped para abrir check-in, consumos o check-out · Ver más fechas</a>
 </div>
+{arrastre && <div style={{ position: "fixed", left: arrastre.x + 12, top: arrastre.y + 12, zIndex: 80, pointerEvents: "none", background: T.card, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "5px 10px", fontSize: 12, fontWeight: 700, color: T.ivory, boxShadow: "0 4px 14px rgba(0,0,0,.5)" }}>
+{arrastre.b.huesped} · {arrastre.de}{arrastre.sobre && arrastre.sobre !== arrastre.de ? ` → ${arrastre.sobre}${libreParaMover(arrastre.b, arrastre.de, arrastre.sobre) ? "" : " (ocupado)"}` : " · suéltalo en otro domo"}</div>}
+{mover && <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 90, display: "grid", placeItems: "center", padding: 12 }}>
+<div style={{ background: T.card, border: `1px solid ${T.gold}`, borderRadius: 14, padding: 18, width: "min(420px, 100%)", color: T.ivory }}>
+<div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>🔁 ¿Seguro que quieres mover de domo?</div>
+<div style={{ fontSize: 13.5, marginBottom: 12 }}><b>{mover.b.huesped}</b> · {fc(rangoDe(mover.b, mover.de)[0])} → {fc(rangoDe(mover.b, mover.de)[1])}<br/>De <b>{mover.de}</b> a <b style={{ color: T.gold }}>{mover.a}</b>. Se cambia en Areca y en los canales.</div>
+{!mover.ok && <div style={{ fontSize: 12.5, color: "#D98A7D", marginBottom: 10 }}>⚠️ El {mover.a} parece ocupado en esas fechas. Areca puede rechazar el cambio.</div>}
+{mover.error && <div style={{ fontSize: 12.5, color: "#D98A7D", marginBottom: 10 }}>{mover.error}</div>}
+{mover.hecho ? <div style={{ fontSize: 13.5, color: T.green, fontWeight: 700 }}>✓ Movido a {mover.a} en Areca. El calendario se actualiza en unos segundos.</div>
+: <div style={{ display: "flex", gap: 8 }}>
+<button onClick={() => setMover(null)} disabled={mover.enviando} style={{ flex: 1, background: "transparent", color: T.ivory, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "10px 0", fontSize: 13, cursor: "pointer" }}>Cancelar</button>
+<button onClick={confirmarMover} disabled={mover.enviando} style={{ flex: 1, background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "10px 0", fontSize: 13, fontWeight: 800, cursor: mover.enviando ? "wait" : "pointer" }}>{mover.enviando ? "Moviendo…" : `Sí, mover a ${mover.a}`}</button></div>}
+</div></div>}
 {nueva && <NuevaReserva inicial={nueva} onCerrar={() => setNueva(null)} onCreada={() => { recargar(); }} />}
 {sel && <AccionesHuesped b={(datos && datos.reservas.find((o) => o.areca_id === sel.b.areca_id)) || sel.b} dm={sel.dm} hoy={hoy} fc={fc} onCerrar={() => setSel(null)}
 libres={domos.filter((x) => !activas.some((o) => o.areca_id !== sel.b.areca_id && (o.domos || []).includes(x) && o.llegada < sel.b.salida && o.salida > sel.b.llegada))}
