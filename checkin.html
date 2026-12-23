@@ -123,7 +123,7 @@ for (let d = new Date(inicio); d < fin; d.setDate(d.getDate() + 1)) {
 fechas.push(new Date(d).toISOString().slice(0, 10));
 }
 setReserva({
-id: data.id, canal: ((!data.canal_origen || data.canal_origen === "Directo") && data.areca_canal) ? data.areca_canal : (data.canal_origen || "Directo"),
+id: data.id, estado: data.estado || null, canal: ((!data.canal_origen || data.canal_origen === "Directo") && data.areca_canal) ? data.areca_canal : (data.canal_origen || "Directo"),
 huespedPax: data.adultos || 1, fechas,
 huespedNombre: data.huesped,
 correo: data.huesped_email || "", celular: data.huesped_celular || "", domo: data.domo_codigo || null, tarifaAcordada: data.tarifa_acordada || null,
@@ -327,6 +327,9 @@ const [adelantoPagado, setAdelantoPagado] = useState("");
 // El comprobante del check-out sale siempre por el total de la reserva.
 const [formaPago, setFormaPago] = useState("");
 const [formaPagoFalta, setFormaPagoFalta] = useState(false);
+// "Ver más detalles" (23 dic, Dante): la pantalla muestra datos, tarifa, domo y completar; el resto se despliega
+const [verDetalles, setVerDetalles] = useState(false);
+const [tocoPago, setTocoPago] = useState(false); // si se mostró por estar vacío, sigue visible al elegir
 const [adelantoMetodo, setAdelantoMetodo] = useState("");
 const [adelantoFecha, setAdelantoFecha] = useState("");
 // Moneda del adelanto (24 oct): el huésped puede adelantar en S/ o US$.
@@ -579,10 +582,18 @@ return (
 <div style={{ fontSize: 16, fontWeight: 600 }}>Check-in — reserva {canal} · {reserva.id}</div>
 <div style={{ fontSize: 12.5, color: T.ivoryMuted, marginTop: 2 }}>{reserva.huespedPax} adulto(s) · {reserva.etiquetaFechas}</div>
 </div>
-<span style={{ fontSize: 11.5, padding: "4px 10px", borderRadius: 8, background: "rgba(184,136,115,0.15)", color: T.amber }}>Por confirmar</span>
+{reserva.estado === "check_in" || reserva.estado === "check_out"
+? <span style={{ fontSize: 11.5, padding: "4px 10px", borderRadius: 8, background: "rgba(107,143,113,0.15)", color: T.green }}>✓ Check-in ya hecho</span>
+: <span style={{ fontSize: 11.5, padding: "4px 10px", borderRadius: 8, background: "rgba(184,136,115,0.15)", color: T.amber }}>Por confirmar</span>}
 </div>
 
-{prellegada && (
+{(reserva.estado === "check_in" || reserva.estado === "check_out") && (
+<div style={{ background: "rgba(107,143,113,0.12)", border: "1px solid rgba(107,143,113,0.4)", borderRadius: 10, padding: "10px 12px", marginBottom: 14, fontSize: 12.5, color: T.green }}>
+✓ El check-in de esta reserva ya se completó. Solo vuelve a pulsar "Completar check-in" si necesitas corregir datos o tarifas: se guardarán encima de los anteriores.
+</div>
+)}
+
+{verDetalles && prellegada && (
 <div style={{ background: "rgba(107,143,113,0.12)", border: "1px solid rgba(107,143,113,0.4)", borderRadius: 12, padding: 14, marginBottom: 16, fontSize: 12.5 }}>
 <div style={{ color: T.green, fontWeight: 600, fontSize: 13, marginBottom: 4 }}>
 ✓ {prellegada.fuente === "formulario_google" ? "Datos registrados por recepción (Formulario Google)" : "El huésped confirmó sus datos"}{prellegada.confirmadoEn ? ` el ${new Date(prellegada.confirmadoEn).toLocaleString("es-PE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}
@@ -644,7 +655,8 @@ return (
     )}
   </div>
 )}
-{reserva && (reserva.arecaReferencia || reserva.arecaCanal) && (() => {
+{/* Recuadro de Areca: solo con "Ver más detalles" (23 dic, Dante) */}
+{verDetalles && reserva && (reserva.arecaReferencia || reserva.arecaCanal) && (() => {
 const mon = reserva.arecaMoneda || "USD";
 const total = reserva.arecaTotal != null ? Number(reserva.arecaTotal) : null;
 const pagado = reserva.arecaPagado != null ? Number(reserva.arecaPagado) : null;
@@ -676,13 +688,16 @@ return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border:
 </div>
 );
 })()}
-{reserva && reserva.alohaCodigo && !reserva.arecaReferencia && (
+{verDetalles && reserva && reserva.alohaCodigo && !reserva.arecaReferencia && (
 <div style={{ fontSize: 12, color: T.ivoryMuted, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "8px 10px", marginBottom: 8 }}>
 📥 Datos traídos de Aloha ({reserva.alohaCodigo}){reserva.alohaTotal != null ? ` · Total ${reserva.alohaMoneda || "USD"} ${Number(reserva.alohaTotal).toFixed(2)}` : ""}{Number(reserva.alohaPagado) > 0 ? ` · Ya pagado ${reserva.alohaMoneda || "USD"} ${Number(reserva.alohaPagado).toFixed(2)}` : ""}{reserva.alohaAdultos ? ` · ${reserva.alohaAdultos} adulto(s)` : ""}. Revisa y completa lo que falte (canal, documento, país).
 </div>
 )}
 </div>
 
+<button type="button" onClick={() => setVerDetalles((v) => !v)} style={{ width: "100%", marginBottom: 16, background: "transparent", border: `1px dashed ${T.gold}`, color: T.gold, borderRadius: 10, padding: "9px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
+{verDetalles ? "▴ Ocultar detalles" : "▾ Ver más detalles (reserva en Areca, notas, acompañantes, pago y quién cobró)"}
+</button>
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
 <div style={{ fontSize: 13, fontWeight: 600 }}>Tarifa de alojamiento (US$)</div>
@@ -790,7 +805,7 @@ Booking.com collect: total = base + servicio (sin impuesto) = monto del comproba
 ? "Comisión: escribe lo que le corresponde a quien refirió esta reserva."
 : "Tarifa y comisión cargadas desde Areca (total repartido por noche). Corrígelas si alguna noche tuvo otro precio."}
 </div>
-{canal === "Booking.com" && bookingAreca && (
+{verDetalles && canal === "Booking.com" && bookingAreca && (
 <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, fontSize: 12.5, cursor: "pointer", padding: "8px 10px", border: `1px solid ${T.gold}`, borderRadius: 8 }}>
 <input type="checkbox" checked={bookingAreca.incluye} onChange={(e) => {
 const inc = e.target.checked; setBookingAreca({ ...bookingAreca, incluye: inc });
@@ -801,7 +816,7 @@ setNoches((prev) => prev.map((n) => recalcularBooking({ ...n, base }, esBookingC
 </label>
 )}
 
-{canal === "Directo" ? (
+{canal === "Directo" ? ((verDetalles || tocoPago || !formaPago || formaPagoFalta) &&
 <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: `1px solid ${formaPagoFalta ? T.red : T.cardBorder}`, background: T.bg }}>
 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>¿Cómo pagó?
 {reserva && reserva.arecaTotal != null && reserva.arecaPagado != null && <span style={{ fontSize: 11.5, fontWeight: 600, marginLeft: 8, color: Number(reserva.arecaPagado) <= 0.009 ? T.red : Number(reserva.arecaPagado) >= Number(reserva.arecaTotal) - 0.5 ? T.green : T.amber }}>
@@ -810,7 +825,7 @@ setNoches((prev) => prev.map((n) => recalcularBooking({ ...n, base }, esBookingC
 {[{ v: "hotel", t: "🏨 Paga en el hotel" }, { v: "adelanto", t: "💵 Adelanto" }, { v: "total", t: "✅ Pagó el 100%" }].map((op) => {
 const sel = formaPago === op.v;
 return (
-<button key={op.v} type="button" onClick={() => { setFormaPago(op.v); setFormaPagoFalta(false); if (op.v === "adelanto" && formaPago === "total") setAdelantoPagado(""); }} style={{
+<button key={op.v} type="button" onClick={() => { setTocoPago(true); setFormaPago(op.v); setFormaPagoFalta(false); if (op.v === "adelanto" && formaPago === "total") setAdelantoPagado(""); }} style={{
 padding: "9px 4px", borderRadius: 8, cursor: "pointer", fontSize: 12, fontWeight: 600,
 border: sel ? `2px solid ${T.gold}` : `1px solid ${T.cardBorder}`,
 background: sel ? T.gold : T.card, color: sel ? T.bg : T.ivory, fontWeight: sel ? 800 : 600,
@@ -849,20 +864,20 @@ background: sel ? T.gold : T.card, color: sel ? T.bg : T.ivory, fontWeight: sel 
 El comprobante del check-out saldrá siempre por el total de la reserva (US$ {fmt(totales.totalUsd)}); lo pagado antes se descuenta del cobro.
 </div>
 </div>
-) : (
+) : (verDetalles &&
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 10 }}>
 <span style={{ ...labelMuted, whiteSpace: "nowrap" }}>Adelanto pagado (US$)</span>
 <input style={{ ...inputStyle, maxWidth: 120 }} placeholder="0.00" value={adelantoPagado} onChange={(e) => setAdelantoPagado(e.target.value)} />
 </div>
 )}
-<div style={{ fontSize: 11, color: T.ivoryMuted, padding: "8px 0" }}>
+{verDetalles && <div style={{ fontSize: 11, color: T.ivoryMuted, padding: "8px 0" }}>
 El check-in solo registra el adelanto (en su moneda). El saldo se calcula en el check-out, con el tipo de cambio del día.
+</div>}
+
+{verDetalles && <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 10 }}>Montos traídos de Areca · revisa el detalle en la reserva de Areca si algo no cuadra</div>}
 </div>
 
-<div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 10 }}>Montos traídos de Areca · revisa el detalle en la reserva de Areca si algo no cuadra</div>
-</div>
-
-{CANALES_CON_COLLECT.includes(canal) && (
+{CANALES_CON_COLLECT.includes(canal) && (verDetalles || tocoPago || !modalidadCobro || modalidadFalta) && (
 <div style={{ background: T.card, border: `1px solid ${modalidadFalta ? T.red : T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>¿Quién cobró el hospedaje?</div>
 <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 10 }}>Marcado solo según lo que {canal} informó a Areca. Cámbialo si no es correcto.</div>
@@ -873,7 +888,7 @@ El check-in solo registra el adelanto (en su moneda). El saldo se calcula en el 
 ].map((op) => {
 const sel = modalidadCobro === op.valor;
 return (
-<button key={op.valor} onClick={() => { setModalidadCobro(op.valor); setModalidadFalta(false); }} style={{
+<button key={op.valor} onClick={() => { setTocoPago(true); setModalidadCobro(op.valor); setModalidadFalta(false); }} style={{
 textAlign: "left", background: sel ? "rgba(201,162,75,0.15)" : T.bg, border: `${sel ? 2 : 1}px solid ${sel ? T.gold : T.cardBorder}`,
 color: T.ivory, borderRadius: 10, padding: "10px 12px", cursor: "pointer",
 }}>

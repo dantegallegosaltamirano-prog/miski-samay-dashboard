@@ -1011,6 +1011,9 @@ return (
 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
 {panel && <span style={{ fontSize: 13, fontWeight: 700 }}>📅 {fl(b.llegada).replace(/ de \d{4}$| \d{4}$/, "")} – {fl(b.salida)} · {noches} noche{noches === 1 ? "" : "s"}</span>}
 <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{canalTxt}</span>
+{/* Pagado / por cobrar (23 dic, Dante): con check-out cerrado cuenta como pagado; si no, según el saldo de Areca */}
+{(cerradaTodo || b.total != null) && (() => { const otaCollect = /OTA\s*collect/i.test(String(b.notas_internas || "") + " " + String(b.notas || "")); const ok = cerradaTodo || otaCollect || saldo <= 0.5; const col = ok ? T.green : "#E0574A";
+return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,143,113,0.18)" : "rgba(224,87,74,0.15)", color: col, borderRadius: 6, padding: "2px 10px", fontWeight: 800, fontSize: 11.5 }}>{ok ? (otaCollect && !cerradaTodo && saldo > 0.5 ? "✓ PAGADO A LA OTA" : "✓ PAGADO") : `POR COBRAR ${dinero(saldo)}`}</span>; })()}
 {!panel && <React.Fragment>
 <span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>
 {llegaHoy && <span style={{ color: T.gold, fontSize: 12, fontWeight: 700 }}>● Llega hoy</span>}
