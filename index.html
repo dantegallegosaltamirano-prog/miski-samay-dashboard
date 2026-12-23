@@ -901,7 +901,7 @@ useEffect(() => { if (!ids.length) return; fetch(`${API_BASE_URL}/api/cobros-fic
 const n = (v) => Number(v || 0);
 const sim = (m) => (m === "PEN" ? "S/ " : "US$ ");
 const f2 = (v) => n(v).toFixed(2);
-const metodo = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", yape: "Yape", plin: "Plin", mixto: "Mixto", adelanto: "Pagado antes" };
+const metodo = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", yape: "Yape", plin: "Plin", mixto: "Mixto", pos: "POS", adelanto: "Pagado antes" };
 const fecha = (x) => x ? new Date(x).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short" }) : "";
 const fila = (izq, der, estilo) => <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, marginTop: 4, ...(estilo || {}) }}><span style={{ color: T.ivoryMuted }}>{izq}</span><span style={{ whiteSpace: "nowrap" }}>{der}</span></div>;
 const sub = { fontSize: 10.5, letterSpacing: 0.5, color: T.gold, fontWeight: 800, marginTop: 10, textTransform: "uppercase" };
