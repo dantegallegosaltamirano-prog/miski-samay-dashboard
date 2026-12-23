@@ -1864,7 +1864,11 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Domos incluidos ({domos.length})</div>
       {domos.map((d) => (
         <div key={d.reservaId} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 14, marginBottom: 10 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>{d.domoCodigo || "?"} — {d.nombreCompleto || "Por confirmar"}</div>
+          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <span>{d.domoCodigo || "?"} — {d.nombreCompleto || "Por confirmar"}</span>
+            {/* Cuenta única (23 dic): canal, fechas y si ya está pagado */}
+            <span style={{ fontSize: 12, fontWeight: 700 }}>{d.canalOrigen || "Directo"}{d.fechaLlegada ? ` · ${String(d.fechaLlegada).slice(8, 10)}/${String(d.fechaLlegada).slice(5, 7)}–${String(d.fechaSalida || "").slice(8, 10)}/${String(d.fechaSalida || "").slice(5, 7)}` : ""} · {d.modalidadCobro === "ota" || (d.adelantoPagado >= d.montoAlojamientoUsd - 0.5 && d.montoAlojamientoUsd > 0) ? <span style={{ color: T.green }}>✓ PAGADO</span> : <span style={{ color: "#E0574A" }}>POR COBRAR</span>}</span>
+          </div>
           <div style={{ fontSize: 12.5, color: T.ivoryMuted, marginBottom: 6 }}>
             {d.modalidadCobro === "ota"
               ? <span style={{ color: T.green }}>Hospedaje: pagado a {d.canalOrigen || "la OTA"} (US$ {fmt(d.montoAlojamientoOtaUsd)}, queda en Cobros pendientes de OTA)</span>
@@ -2126,8 +2130,10 @@ function VistaPreviaComprobanteCombo({ items, tipoComprobante, facturaRuc, factu
   );
 }
 
-function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId }) {
-  const [seleccionIds, setSeleccionIds] = useState([]);
+function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId, idsIniciales, porReserva }) {
+  // Cuenta única (23 dic, Dante): un huésped con varias reservas seguidas (ej. Booking + días extra directos)
+  // llega aquí con sus reservas ya marcadas, y sale un comprobante por cada reserva (porReserva).
+  const [seleccionIds, setSeleccionIds] = useState(idsIniciales || []);
   const [folioCombo, setFolioCombo] = useState(null);
   const [cargandoFolio, setCargandoFolio] = useState(false);
   const [errorFolio, setErrorFolio] = useState(null);
@@ -2407,6 +2413,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId 
           titularReservaId,
           pagos,
           staffId,
+          comprobantePorReserva: !!porReserva,
           fechaEmision: fechaEmision.trim() || undefined,
         }),
       });
@@ -2801,6 +2808,7 @@ function CheckoutPantalla() {
   const puedeEmitir = !!(sesion && (sesion.puede_emitir_comprobantes || sesion.es_administrador));
   const [modo, setModo] = useState(corregirIdParam ? "corregir" : "checkout"); // "checkout" | "corregir"
   const [modoCombo, setModoCombo] = useState(false); // false = un domo (de siempre) | true = varios domos juntos en un solo comprobante
+  const [cuentaUnica, setCuentaUnica] = useState(null); // ids de las reservas del mismo huésped que se cobran juntas
   const [huespedes, setHuespedes] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [reservaSel, setReservaSel] = useState(null);
@@ -3246,8 +3254,8 @@ function CheckoutPantalla() {
           </div>
         )}
 
-        {modoCombo && !idBloqueado ? (
-          <CheckoutCombinado huespedes={huespedes} cargandoHuespedes={cargando} puedeEmitir={puedeEmitir} staffId={sesion?.id || null} />
+        {modoCombo && (!idBloqueado || cuentaUnica) ? (
+          <CheckoutCombinado huespedes={huespedes} cargandoHuespedes={cargando} puedeEmitir={puedeEmitir} staffId={sesion?.id || null} idsIniciales={cuentaUnica} porReserva={!!cuentaUnica} />
         ) : (
         <React.Fragment>
 
@@ -3300,7 +3308,18 @@ function CheckoutPantalla() {
           </div>
         )}
 
-        {reservaSel && folio && !cargandoFolio && !preCuentaVista && (
+        {/* Cuenta única (23 dic, Dante): mismo huésped con otra reserva abierta (ej. Booking + días extra directos) */}
+        {reservaSel && !modoCombo && (() => {
+          const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+          const otras = huespedes.filter((h) => h.reserva_id !== reservaSel.reserva_id && norm(h.nombre_completo) && norm(h.nombre_completo) === norm(reservaSel.nombre_completo));
+          if (!otras.length) return null;
+          return <div style={{ background: "rgba(201,162,75,0.12)", border: `1px solid ${T.gold}`, borderRadius: 10, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
+            <b>Este huésped tiene {otras.length === 1 ? "otra reserva abierta" : otras.length + " reservas abiertas más"}</b> ({otras.map((h) => h.codigo).join(", ")}). Puedes cobrar todo junto en una sola cuenta: cada reserva saca su propio comprobante.
+            <div><button onClick={() => { setCuentaUnica([reservaSel.reserva_id, ...otras.map((h) => h.reserva_id)]); setModoCombo(true); }} style={{ marginTop: 8, background: T.gold, color: "#1C1A20", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>🧾 Cobrar todo en una sola cuenta</button></div>
+          </div>;
+        })()}
+
+        {reservaSel && folio && !cargandoFolio && !preCuentaVista && !modoCombo && (
           <PreCuenta folio={folio} reservaSel={reservaSel} onFolioActualizado={cargarFolio} onContinuar={(sel) => {
             // Forma de pago elegida en la pre-cuenta (19 dic, Dante): 1 = US$ + S/, 2 = todo S/, 3 = todo US$
             if (sel && sel.opcion) {

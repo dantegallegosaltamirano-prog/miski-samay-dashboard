@@ -192,13 +192,13 @@ if (canal !== "Directo") { setReferido(""); setReferidoOtro(""); setReferidoFalt
 }, [canal]);
 
 const domos = ["D1", "D2", "D3", "D4", "D5", "D6"];
-const [domosOcupados, setDomosOcupados] = useState([]);
+const [ocupacionHoy, setOcupacionHoy] = useState([]);
 
 React.useEffect(() => {
 fetch(`https://miski-samay-backend-production.up.railway.app/api/domos/estado-hoy`)
 .then(r => r.json())
 .then(data => {
-if (Array.isArray(data)) setDomosOcupados(data.map(d => d.codigo));
+if (Array.isArray(data)) setOcupacionHoy(data);
 })
 .catch(() => {});
 }, []);
@@ -329,6 +329,9 @@ const [formaPago, setFormaPago] = useState("");
 const [formaPagoFalta, setFormaPagoFalta] = useState(false);
 // "Ver más detalles" (23 dic, Dante): la pantalla muestra datos, tarifa, domo y completar; el resto se despliega
 const [verDetalles, setVerDetalles] = useState(false);
+// Domo ocupado por el MISMO huésped (23 dic, Dante: Booking + días extra directos en el mismo domo) no cuenta como ocupado
+const normNom = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const domosOcupados = React.useMemo(() => ocupacionHoy.filter((d) => String(d.reserva_id) !== String(reservaId) && !(normNom(d.nombre_completo) && (normNom(d.nombre_completo) === normNom(nombre) || normNom(d.nombre_completo) === normNom(reserva && reserva.huespedNombre)))).map((d) => d.codigo), [ocupacionHoy, nombre, reserva]);
 const [tocoPago, setTocoPago] = useState(false);
 // Botones bajo la tarifa (23 dic, Dante): Asignar domo / Canal / Registrar pago
 const [seccion, setSeccion] = useState("");
