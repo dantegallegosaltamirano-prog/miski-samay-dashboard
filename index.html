@@ -893,54 +893,65 @@ return <button key={k} onClick={() => setF({ ...f, pagoTipo: k })} style={{ padd
 }
 
 // Ficha del huésped al hacer clic en el calendario (estilo ficha de Areca + acciones de la app), 18 dic
-// Resumen de cobros en la ficha (23 dic, Dante): primero el alojamiento, luego los consumos y el total cobrado
+// Resumen de cobros en la ficha (23 dic, Dante). Antes del check-out: lo del check-in (total, pagado, saldo).
+// Después del check-out: exactamente lo que quedó cerrado en el comprobante (boleta/factura), sin recalcular.
 function CobrosFicha({ ids, mon, b, clave }) {
 const [d, setD] = useState(null);
 useEffect(() => { if (!ids.length) return; fetch(`${API_BASE_URL}/api/cobros-ficha?ids=${ids.join(",")}&t=${Date.now()}`).then((r) => r.json()).then(setD).catch(() => setD(null)); }, [ids.join(","), clave]);
 const n = (v) => Number(v || 0);
 const sim = (m) => (m === "PEN" ? "S/ " : "US$ ");
 const f2 = (v) => n(v).toFixed(2);
-const metodo = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", yape: "Yape", plin: "Plin", mixto: "Mixto" };
+const metodo = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", yape: "Yape", plin: "Plin", mixto: "Mixto", adelanto: "Pagado antes" };
 const fecha = (x) => x ? new Date(x).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short" }) : "";
 const fila = (izq, der, estilo) => <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, marginTop: 4, ...(estilo || {}) }}><span style={{ color: T.ivoryMuted }}>{izq}</span><span style={{ whiteSpace: "nowrap" }}>{der}</span></div>;
 const sub = { fontSize: 10.5, letterSpacing: 0.5, color: T.gold, fontWeight: 800, marginTop: 10, textTransform: "uppercase" };
-const pagos = (d && d.pagos) || [];
-const desc = (p) => `${fecha(p.cerrado_en)} · ${p.origen_pago === "deposito_ota" ? "Depósito OTA" : metodo[p.metodo_pago] || p.metodo_pago || "Pago"}${p.numero_comprobante ? " · " + p.numero_comprobante : ""}${ids.length > 1 && p.domo ? " · " + p.domo : ""}`;
+if (!d) return <div style={{ fontSize: 12, color: T.ivoryMuted }}>Cargando pagos…</div>;
+const pagos = d.pagos || [];
+const ci = d.checkin && d.checkin.total > 0.009 ? d.checkin : null;
+const totalAloj = ci ? ci.total : b.total;
+const consumos = n(d.consumos);
+// Partes de un pago: "Pagado antes" (adelanto) y lo cobrado hoy, con su forma de pago
+const partes = (p, monto) => {
+let det = p.detalle_pago_mixto; if (typeof det === "string") { try { det = JSON.parse(det); } catch (_) { det = null; } }
+if (p.metodo_pago === "mixto" && Array.isArray(det) && det.length) return det.map((x) => (metodo[x.metodo] || x.metodo) + " " + sim(p.moneda) + f2(x.monto)).join(" + ");
+return (p.origen_pago === "deposito_ota" ? "Depósito OTA" : metodo[p.metodo_pago] || p.metodo_pago || "") + " " + sim(p.moneda) + f2(monto);
+};
+const comp = (p) => p.numero_comprobante ? `${p.tipo_comprobante === "factura" ? "Factura" : "Boleta"} ${p.numero_comprobante}` : p.tipo_comprobante ? (p.comprobante_estado === "error" ? "Comprobante con error" : "Comprobante pendiente") : "Sin comprobante";
+const domoTxt = (p) => (ids.length > 1 && p.domo ? " · " + p.domo : "");
 const aloj = pagos.filter((p) => n(p.monto_alojamiento) > 0.009);
 const cons = pagos.filter((p) => n(p.monto_consumos) > 0.009);
 const prop = pagos.filter((p) => n(p.monto_propina) > 0.009);
-// Consumos se cargan en soles: lo cobrado en dólares se pasa a soles con el TC del pago
-const consCobradoPen = cons.reduce((a, p) => a + (p.moneda === "USD" ? n(p.monto_consumos) * (n(p.tipo_cambio_usado) || 0) : n(p.monto_consumos)), 0);
-const consumos = d ? n(d.consumos) : 0;
+const cerrado = pagos.length > 0;
+// Lo cobrado en consumos, en soles (si se cobró en dólares, con el TC del pago)
+const consCobradoPen = cons.reduce((a, p) => a + (p.moneda === "USD" ? n(p.monto_consumos) * n(p.tipo_cambio_usado) : n(p.monto_consumos)), 0);
 const pendCons = Math.max(0, consumos - consCobradoPen);
-// Total cobrado por moneda
 const tot = { USD: 0, PEN: 0 };
-// Si ya hay check-in en la app, se usan sus montos (total de la estadía y lo pagado antes); si no, los de Areca
-const ci = d && d.checkin && d.checkin.total > 0.009 ? d.checkin : null;
-const totalAloj = ci ? ci.total : b.total;
+if (cerrado) for (const p of pagos) tot[p.moneda === "PEN" ? "PEN" : "USD"] += n(p.monto_alojamiento) + n(p.monto_consumos) + n(p.monto_propina);
+else tot.USD += ci ? ci.adelanto : n(b.pagado);
 const pagadoAntes = ci ? ci.adelanto : n(b.pagado);
-tot.USD += pagadoAntes;
-const alojUsd = aloj.reduce((a, p) => a + (p.moneda === "PEN" ? (n(p.tipo_cambio_usado) > 0 ? n(p.monto_alojamiento) / n(p.tipo_cambio_usado) : 0) : n(p.monto_alojamiento)), 0);
-const saldoAloj = totalAloj != null ? Math.max(0, n(totalAloj) - pagadoAntes - alojUsd) : null;
-const doble = totalAloj != null && pagadoAntes + alojUsd > n(totalAloj) + 0.5;
-for (const p of pagos) tot[p.moneda === "PEN" ? "PEN" : "USD"] += n(p.monto_alojamiento) + n(p.monto_consumos) + n(p.monto_propina);
+const saldoAloj = totalAloj != null ? Math.max(0, n(totalAloj) - pagadoAntes) : null;
 return <div>
+{cerrado && <div style={{ fontSize: 11, color: T.green, fontWeight: 700 }}>✓ Cerrado en el check-out: montos del comprobante emitido</div>}
 <div style={sub}>🛏️ Alojamiento</div>
+{cerrado && aloj.length ? aloj.map((p) => <React.Fragment key={"a" + p.id}>
+{fila(comp(p) + domoTxt(p), <b>{sim(p.moneda) + f2(p.monto_alojamiento)}</b>)}
+<div style={{ fontSize: 11, color: T.ivoryMuted, textAlign: "right" }}>{fecha(p.cerrado_en)} · {partes(p, p.monto_alojamiento)}</div>
+</React.Fragment>)
+: <React.Fragment>
 {fila(ci ? "Total de la estadía (check-in)" : "Total de la reserva", <b>{totalAloj != null ? "US$ " + f2(totalAloj) : "—"}</b>)}
-{fila(ci ? "Pagado antes del check-out" : "Pagado", "US$ " + f2(pagadoAntes))}
-{aloj.map((p) => <React.Fragment key={"a" + p.id}>{fila("Cobrado en check-out: " + desc(p), sim(p.moneda) + f2(p.monto_alojamiento))}</React.Fragment>)}
-{saldoAloj != null && fila("Saldo del alojamiento", <b style={{ color: saldoAloj > 0.5 ? "#E0574A" : T.green }}>US$ {f2(saldoAloj)}</b>)}
-{doble && <div style={{ fontSize: 11, color: T.amber, marginTop: 4 }}>⚠️ Lo cobrado supera el total de la estadía: revisa si se cobró dos veces.</div>}
-<div style={sub}>🍽️ Consumos</div>
-{!d ? fila("Cargando…", "") : <React.Fragment>
-{fila("Consumos cargados", "S/ " + f2(consumos))}
-{cons.map((p) => <React.Fragment key={"c" + p.id}>{fila(desc(p), sim(p.moneda) + f2(p.monto_consumos))}</React.Fragment>)}
-{consumos > 0.009 && !cons.length && fila("Cobrado", "S/ 0.00")}
-{consumos > 0.009 && fila("Pendiente de consumos", <b style={{ color: pendCons > 0.5 ? "#E0574A" : T.green }}>S/ {f2(pendCons)}</b>)}
+{fila("Pagado antes del check-out", "US$ " + f2(pagadoAntes))}
+{saldoAloj != null && fila(cerrado ? "Sin cobro de alojamiento en el check-out" : "Saldo a cobrar en el check-out", <b style={{ color: saldoAloj > 0.5 ? "#E0574A" : T.green }}>US$ {f2(saldoAloj)}</b>)}
 </React.Fragment>}
-{prop.length > 0 && <React.Fragment><div style={sub}>Propinas</div>{prop.map((p) => <React.Fragment key={"p" + p.id}>{fila(desc(p), sim(p.moneda) + f2(p.monto_propina))}</React.Fragment>)}</React.Fragment>}
+<div style={sub}>🍽️ Consumos</div>
+{fila("Consumos cargados", "S/ " + f2(consumos))}
+{cons.map((p) => <React.Fragment key={"c" + p.id}>
+{fila(comp(p) + domoTxt(p), <b>{sim(p.moneda) + f2(p.monto_consumos)}</b>)}
+<div style={{ fontSize: 11, color: T.ivoryMuted, textAlign: "right" }}>{fecha(p.cerrado_en)} · {partes(p, p.monto_consumos)}</div>
+</React.Fragment>)}
+{consumos > 0.009 && fila(cerrado ? "Consumos sin cobrar" : "Consumos por cobrar", <b style={{ color: pendCons > 0.5 ? "#E0574A" : T.green }}>S/ {f2(pendCons)}</b>)}
+{prop.length > 0 && <React.Fragment><div style={sub}>Propinas</div>{prop.map((p) => <React.Fragment key={"p" + p.id}>{fila(comp(p), sim(p.moneda) + f2(p.monto_propina))}</React.Fragment>)}</React.Fragment>}
 <div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "10px 0 6px" }} />
-<div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}><b>Total cobrado</b><b style={{ color: T.green, textAlign: "right" }}>{[tot.USD > 0.009 ? "US$ " + f2(tot.USD) : null, tot.PEN > 0.009 ? "S/ " + f2(tot.PEN) : null].filter(Boolean).join(" + ") || "—"}</b></div>
+<div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}><b>{cerrado ? "Total cerrado (comprobantes)" : "Cobrado hasta ahora"}</b><b style={{ color: T.green, textAlign: "right" }}>{[tot.USD > 0.009 ? "US$ " + f2(tot.USD) : null, tot.PEN > 0.009 ? "S/ " + f2(tot.PEN) : null].filter(Boolean).join(" + ") || "—"}</b></div>
 </div>;
 }
 
@@ -1056,7 +1067,7 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 <div style={caja}>
 <div style={titulo}>Pagos</div>
 <CobrosFicha ids={Object.values(porDomo).map((x) => x && x.reserva_id).filter(Boolean)} mon={mon} b={b} clave={String(outListo) + panel} />
-{estadoPago && <div style={{ marginTop: 8, textAlign: "center", fontSize: 11.5, fontWeight: 800, color: estadoPago[1], border: `1px solid ${estadoPago[1]}`, borderRadius: 8, padding: "4px" }}>{estadoPago[0]}</div>}
+{estadoPago && estado !== "check_out" && <div style={{ marginTop: 8, textAlign: "center", fontSize: 11.5, fontWeight: 800, color: estadoPago[1], border: `1px solid ${estadoPago[1]}`, borderRadius: 8, padding: "4px" }}>{estadoPago[0]}</div>}
 </div>
 <div style={caja}>
 <div style={titulo}>Confirmación</div>
