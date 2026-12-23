@@ -956,7 +956,33 @@ return <div>
 </div>;
 }
 
-function AccionesHuesped({ b, dm, hoy, fc, onCerrar, libres, onCambio, onNochesAdicionales }) {
+// Estadías seguidas (23 dic, Dante): busca reservas del mismo huésped que empiezan el día de salida (o terminan el de llegada),
+// en cualquier canal. Coincidencia segura = mismo documento, celular o correo propio; solo el nombre = dudosa (se pregunta).
+function estadiasSeguidas(b, todas) {
+const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+const tel = (x) => { const d = String(x || "").replace(/[^0-9]/g, ""); return d.length >= 7 ? d.slice(-9) : ""; };
+const mail = (x) => { const m = String(x || "").toLowerCase().trim(); return m && !/miskisamay|guest\.booking|booking\.com|expedia|airbnb|noreply|no-reply/.test(m) ? m : ""; };
+const docs = (r) => (r.huespedes_lista || []).map((h) => String(h.doc || "").replace(/[^0-9a-z]/gi, "").toUpperCase()).filter((d) => d.length >= 5);
+const nombreIgual = (x, y) => { const a = norm(x).split(" ").filter((w) => w.length > 1), c = norm(y).split(" ").filter((w) => w.length > 1); if (!a.length || !c.length) return false; const [cor, lar] = a.length <= c.length ? [a, c] : [c, a]; return cor.length >= 2 ? cor.every((w) => lar.includes(w)) : norm(x) === norm(y); };
+const coincide = (o) => {
+const da = docs(b), dob = docs(o);
+if (da.length && dob.length && da.some((d) => dob.includes(d))) return "segura";
+// Celular o correo iguales: segura si además comparten alguna palabra del nombre; si no (otro familiar, agencia), dudosa
+const contacto = (tel(b.telefono) && tel(b.telefono) === tel(o.telefono)) || (mail(b.email) && mail(b.email) === mail(o.email));
+const algoNombre = norm(b.huesped).split(" ").some((w) => w.length > 2 && norm(o.huesped).split(" ").includes(w));
+if (contacto) return algoNombre || nombreIgual(b.huesped, o.huesped) ? "segura" : "dudosa";
+return nombreIgual(b.huesped, o.huesped) ? "dudosa" : null;
+};
+const vivas = (todas || []).filter((o) => o.areca_id !== b.areca_id && !o.cancelada);
+const res = [];
+const vistos = new Set([b.areca_id]);
+let fin = b.salida, ini = b.llegada;
+for (let i = 0; i < 10; i++) { const o = vivas.find((x) => !vistos.has(x.areca_id) && x.llegada === fin && coincide(x)); if (!o) break; vistos.add(o.areca_id); res.push({ o, tipo: coincide(o), lado: "despues" }); fin = o.salida; }
+for (let i = 0; i < 10; i++) { const o = vivas.find((x) => !vistos.has(x.areca_id) && x.salida === ini && coincide(x)); if (!o) break; vistos.add(o.areca_id); res.unshift({ o, tipo: coincide(o), lado: "antes" }); ini = o.llegada; }
+return res;
+}
+
+function AccionesHuesped({ b, dm, hoy, fc, onCerrar, libres, onCambio, onNochesAdicionales, todas, onAbrirOtra }) {
 const fondo = useCierreFondo(onCerrar);
 const c = calCanal(b.canal);
 const canalTxt = c.n + (c.k === "directo" && b.referido ? ` · ${b.referido}` : "");
@@ -1051,8 +1077,18 @@ return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,1
 {panel && <button onClick={() => { if ((panel === "out" || panel === "in") && onCambio) onCambio(); setPanel(""); }} style={{ cursor: "pointer" }}>↩️ Volver a la ficha</button>}<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 20, cursor: "pointer" }}>✕</button></div>
 </div>
 
+{/* Estadías seguidas del mismo huésped (23 dic, Dante) */}
+{(() => { const seg = estadiasSeguidas(b, todas); if (!seg.length) return null;
+return <div style={{ margin: "10px 0 0", display: "grid", gap: 6 }}>{seg.map(({ o, tipo, lado }) => { const cc = calCanal(o.canal);
+return <div key={o.areca_id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5, padding: "7px 10px", borderRadius: 8, border: `1px solid ${tipo === "segura" ? T.gold : T.amber}`, background: tipo === "segura" ? "rgba(201,162,75,0.12)" : "rgba(184,136,115,0.12)" }}>
+<span>🔗 <b>{lado === "despues" ? "Continúa" : "Viene"} del {fc(o.llegada)} al {fc(o.salida)}</b> · <span style={{ background: cc.bg, color: cc.fg, borderRadius: 10, padding: "1px 8px", fontWeight: 700, fontSize: 11 }}>{cc.n}</span> · {(o.domos || []).join(", ")}</span>
+{tipo === "dudosa" ? <span style={{ color: T.amber, fontWeight: 700 }}>¿Es el mismo huésped? Solo coincide el nombre ({o.huesped}): revísalo antes de cobrar juntas.</span> : <span style={{ color: T.ivoryMuted }}>Mismo huésped: en el check-out cóbralas en una sola cuenta (un comprobante por canal).</span>}
+{onAbrirOtra && <button onClick={() => onAbrirOtra(o)} style={{ marginLeft: "auto", background: "transparent", border: `1px solid ${T.gold}`, color: T.gold, borderRadius: 6, padding: "2px 8px", fontSize: 11.5, cursor: "pointer" }}>Abrir esa reserva</button>}
+</div>; })}</div>; })()}
+
 {/* Acciones */}
 {id ? (
+
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14 }}>
 {acciones.map((x) => <a key={x.k} href={x.href} onClick={(e) => { e.preventDefault(); abrirPanel(x.k); }} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
 background: hecho(x.k) ? T.green : panel === x.k ? T.gold : "transparent", color: hecho(x.k) || panel === x.k ? T.bg : T.ivory, border: `1px solid ${hecho(x.k) ? T.green : panel === x.k ? T.gold : T.cardBorder}` }}
@@ -1267,7 +1303,7 @@ return <td key={d} onPointerDown={(e) => { if (b && !b.soloApp && e.pointerType 
 <button onClick={confirmarMover} disabled={mover.enviando} style={{ flex: 1, background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "10px 0", fontSize: 13, fontWeight: 800, cursor: mover.enviando ? "wait" : "pointer" }}>{mover.enviando ? "Moviendo…" : `Sí, mover a ${mover.a}`}</button></div>}
 </div></div>}
 {nueva && <NuevaReserva inicial={nueva} onCerrar={() => setNueva(null)} onCreada={() => { recargar(); }} />}
-{sel && <AccionesHuesped onNochesAdicionales={(bb, d2) => { const partes = String(bb.huesped || "").trim().split(/\s+/); setSel(null); setNueva({ domo: d2, llegada: bb.salida, huesped: { nombre: partes.slice(0, Math.max(1, partes.length - 1)).join(" "), apellido: partes.length > 1 ? partes[partes.length - 1] : "", email: bb.email || "", telefono: bb.telefono || "", adultos: String(((bb.por_domo || {})[d2] || {}).adultos || 2) } }); }} b={(datos && datos.reservas.find((o) => o.areca_id === sel.b.areca_id)) || sel.b} dm={sel.dm} hoy={hoy} fc={fc} onCerrar={() => setSel(null)}
+{sel && <AccionesHuesped todas={(datos && datos.reservas) || []} onAbrirOtra={(o) => setSel({ b: o, dm: (o.domos || [])[0] })} onNochesAdicionales={(bb, d2) => { const partes = String(bb.huesped || "").trim().split(/\s+/); setSel(null); setNueva({ domo: d2, llegada: bb.salida, huesped: { nombre: partes.slice(0, Math.max(1, partes.length - 1)).join(" "), apellido: partes.length > 1 ? partes[partes.length - 1] : "", email: bb.email || "", telefono: bb.telefono || "", adultos: String(((bb.por_domo || {})[d2] || {}).adultos || 2) } }); }} b={(datos && datos.reservas.find((o) => o.areca_id === sel.b.areca_id)) || sel.b} dm={sel.dm} hoy={hoy} fc={fc} onCerrar={() => setSel(null)}
 libres={domos.filter((x) => !activas.some((o) => o.areca_id !== sel.b.areca_id && (o.domos || []).includes(x) && o.llegada < sel.b.salida && o.salida > sel.b.llegada))}
 onCambio={recargar} />}
 </div>

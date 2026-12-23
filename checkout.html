@@ -3314,7 +3314,7 @@ function CheckoutPantalla() {
           const otras = huespedes.filter((h) => h.reserva_id !== reservaSel.reserva_id && norm(h.nombre_completo) && norm(h.nombre_completo) === norm(reservaSel.nombre_completo));
           if (!otras.length) return null;
           return <div style={{ background: "rgba(201,162,75,0.12)", border: `1px solid ${T.gold}`, borderRadius: 10, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
-            <b>Este huésped tiene {otras.length === 1 ? "otra reserva abierta" : otras.length + " reservas abiertas más"}</b> ({otras.map((h) => h.codigo).join(", ")}). Puedes cobrar todo junto en una sola cuenta: cada reserva saca su propio comprobante.
+            <b>¿Es el mismo huésped?</b> Hay {otras.length === 1 ? "otra reserva abierta" : otras.length + " reservas abiertas más"} con el mismo nombre ({otras.map((h) => h.codigo + " · " + h.nombre_completo).join(", ")}). Si es la misma persona, cobra todo junto en una sola cuenta: cada reserva saca su propio comprobante. Si no, sigue con el cobro normal.
             <div><button onClick={() => { setCuentaUnica([reservaSel.reserva_id, ...otras.map((h) => h.reserva_id)]); setModoCombo(true); }} style={{ marginTop: 8, background: T.gold, color: "#1C1A20", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>🧾 Cobrar todo en una sola cuenta</button></div>
           </div>;
         })()}
