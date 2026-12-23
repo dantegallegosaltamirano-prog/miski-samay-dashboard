@@ -2913,6 +2913,12 @@ function CheckoutPantalla() {
     cargarFolio();
   }, [reservaSel]);
 
+  // Estilos de la vista compacta de cobro (23 dic, Dante)
+  const filaCobro = { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" };
+  const detalleCobro = { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: 11.5, color: T.ivoryMuted, marginTop: 6 };
+  const inputTc = { width: 72, background: T.bg, borderRadius: 6, padding: "3px 6px", color: T.ivory, fontSize: 12 };
+  const inputMini = { flex: 1, minWidth: 0, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "7px 10px", color: T.ivory, fontSize: 13 };
+  const tituloMini = { fontSize: 12.5, fontWeight: 700, marginBottom: 6 };
   const tipoCambioRef = folio?.tipoCambio || null; // solo referencial, para desglose por categoría y adelanto
   const hospedajeUsd = folio ? Number(folio.montoAlojamientoUsd) || 0 : 0;
   const hospedajeSoles = tipoCambioRef ? hospedajeUsd * tipoCambioRef : 0;
@@ -3218,10 +3224,11 @@ function CheckoutPantalla() {
         {!EMBEBIDO && <a href="index.html" style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>↩️ Volver al panel</a>}
         {!EMBEBIDO && <div style={{ fontSize: 18, fontWeight: 600, margin: "10px 0 20px" }}>Check-out / Cierre de cuenta</div>}
 
-        <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+        {/* Dentro de la ficha (23 dic, Dante) no se muestran las pestañas: "Corregir un pago anterior" queda como enlace abajo */}
+        {(!EMBEBIDO || modo === "corregir") && <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
           <button onClick={() => setModo("checkout")} style={tabEstilo(modo === "checkout")}>Cerrar cuenta</button>
           <button onClick={() => setModo("corregir")} style={tabEstilo(modo === "corregir")}>Corregir un pago anterior</button>
-        </div>
+        </div>}
 
         {modo === "corregir" ? (
           <CorregirPago
@@ -3252,7 +3259,7 @@ function CheckoutPantalla() {
               <div style={{ background: "rgba(184,63,50,0.12)", border: "1px solid #A83E32", color: "#D98A7D", borderRadius: 10, padding: "10px 14px", fontSize: 13 }}>
                 No se encontró esta reserva entre los huéspedes en casa hoy.
               </div>
-            ) : reservaSel && (
+            ) : reservaSel && !EMBEBIDO && (
               <div style={{ background: "rgba(201,162,75,0.10)", border: `2px solid ${T.gold}`, borderRadius: 10, padding: "12px 14px" }}>
                 <div style={{ fontSize: 11, color: T.ivoryMuted, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3 }}>Cerrando cuenta de</div>
                 <div style={{ fontSize: 15, fontWeight: 700 }}>{reservaSel.codigo} — {reservaSel.nombre_completo || "Por confirmar"}</div>
@@ -3333,7 +3340,7 @@ function CheckoutPantalla() {
               <span style={{ display: "block", fontWeight: 400, fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}>Las monedas y el tipo de cambio de abajo ya quedaron marcados según esta opción; el comprobante sale así.</span>
             </div>}
 
-            <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 18 }}>
+            <div style={{ color: T.ivoryMuted, fontSize: 11.5, marginBottom: 10 }}>
               Tipo de cambio referencial de hoy: <strong style={{ color: T.ivory }}>S/ {fmt(tipoCambioRef)}</strong> por US$ 1
             </div>
 
@@ -3347,274 +3354,116 @@ function CheckoutPantalla() {
               <BotonModalidadCobro reservaId={reservaSel.reserva_id} canal={folio.canalOrigen} actual="ota" onCambio={cargarFolio} />
             </div>
             ) : (
-            <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 16, marginBottom: 14 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>🏕️ Hospedaje <span style={{ color: T.ivoryMuted, fontWeight: 400, fontSize: 12 }}>(IGV incluido)</span></div>
-              {["Booking.com", "Expedia"].includes(folio.canalOrigen) && (
-                <BotonModalidadCobro reservaId={reservaSel.reserva_id} canal={folio.canalOrigen} actual="hotel" onCambio={cargarFolio} />
-              )}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                <div style={{ fontSize: 12, color: T.ivoryMuted }}>Cobrar en:</div>
+            <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 12px", marginBottom: 10 }}>
+              {/* Hospedaje en una fila (23 dic, Dante): moneda, forma de pago y monto */}
+              <div style={filaCobro}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, minWidth: 108 }}>🏕️ Hospedaje</div>
                 <BotonMoneda moneda={monedaHospedaje} onChange={setMonedaHospedaje} />
-              </div>
-              {(() => {
-                const sim = monedaHospedaje === "USD" ? "US$" : "S/";
-                const simAd = adelantoMoneda === "USD" ? "US$" : "S/";
-                const hayAd = aplicarAdelantoA === "hospedaje" && adelantoNum > 0;
-                const fila = { display: "flex", justifyContent: "space-between", fontSize: 13, padding: "4px 0" };
-                return (
-                  <div style={{ background: T.bg, borderRadius: 10, padding: "8px 12px", marginBottom: 6 }}>
-                    <div style={fila}>
-                      <span>Reserva <span style={{ color: T.ivoryMuted }}>US$ {fmt(hospedajeUsd)}{monedaHospedaje === "PEN" ? ` × ${tcHosp || "?"}` : ""}</span></span>
-                      <span style={{ fontWeight: 600 }}>{sim} {fmt(reservaHospEnMoneda)}</span>
-                    </div>
-                    {hayAd && (
-                      <div style={{ ...fila, color: T.green, alignItems: "center" }}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                          − Adelanto
-                          <span style={{ color: T.ivoryMuted }}>
-                            {simAd} {fmt(adelantoNum)}
-                            {adelantoMoneda !== monedaHospedaje ? (adelantoMoneda === "USD" ? ` × ${tcAdel || "?"}` : ` ÷ ${tcAdel || "?"}`) : ""}
-                          </span>
-                          {/* Moneda en que se registró el adelanto (se puede corregir aquí) */}
-                          <span style={{ display: "inline-flex", border: `1px solid ${T.cardBorder}`, borderRadius: 6, overflow: "hidden" }}>
-                            {["USD", "PEN"].map((m) => (
-                              <button key={m} type="button" onClick={() => setAdelantoMoneda(m)} style={{
-                                border: "none", padding: "2px 6px", fontSize: 10.5, cursor: "pointer",
-                                background: adelantoMoneda === m ? "rgba(201,162,75,0.25)" : "transparent",
-                                color: adelantoMoneda === m ? T.gold : T.ivoryMuted,
-                              }}>{m === "USD" ? "US$" : "S/"}</button>
-                            ))}
-                          </span>
-                        </span>
-                        <span>− {sim} {fmt(adelantoHospEnMoneda)}</span>
-                      </div>
-                    )}
-                    <div style={{ ...fila, borderTop: `1px solid ${T.cardBorder}`, marginTop: 4, paddingTop: 6, fontWeight: 700 }}>
-                      <span>{hayAd ? "Saldo a cobrar hoy" : "A cobrar"}</span>
-                      <span style={{ color: T.gold }}>{sim} {fmt(montoCobroHospedaje)}</span>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {necesitaTcAdelHosp && (
-                <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
-                  <span style={{ fontSize: 11.5, color: T.green, flex: 1 }}>Tipo de cambio del adelanto — S/ por US$1:</span>
-                  <input type="number" min="0" step="0.001" value={tipoCambioAdelanto}
-                    onChange={(e) => setTipoCambioAdelanto(e.target.value)}
-                    style={{
-                      width: 90, background: T.bg, border: `1px solid ${tcAdel > 0 ? T.cardBorder : T.red}`,
-                      borderRadius: 6, padding: "6px 8px", color: T.ivory, fontSize: 13,
-                    }} />
+                <div style={{ flex: 1, minWidth: 240 }}>
+                  {hayHospedajeQueCobrar ? <SelectorMetodo valor={metodoHospedaje} onChange={setMetodoHospedaje} /> : <span style={{ fontSize: 12, color: T.green }}>✓ Cubierto por adelanto</span>}
                 </div>
-              )}
-              {necesitaTcHosp && hayLineaHospedaje && (
-                <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
-                  <span style={{ fontSize: 11.5, color: T.amber, flex: 1 }}>Tipo de cambio de la reserva — S/ por US$1:</span>
-                  <input type="number" min="0" step="0.001" value={tipoCambioHospedaje}
-                    onChange={(e) => setTipoCambioHospedaje(e.target.value)}
-                    style={{
-                      width: 90, background: T.bg, border: `1px solid ${tipoCambioHospedajeOk ? T.cardBorder : T.red}`,
-                      borderRadius: 6, padding: "6px 8px", color: T.ivory, fontSize: 13,
-                    }} />
-                </div>
-              )}
-
-              <div style={{ fontSize: 20, fontWeight: 700, color: T.gold, textAlign: "right", margin: "8px 0" }}>
-                {monedaHospedaje === "USD" ? "US$" : "S/."} {fmt(montoCobroHospedaje)}
+                <div style={{ fontSize: 18, fontWeight: 800, color: T.gold, whiteSpace: "nowrap" }}>{monedaHospedaje === "USD" ? "US$" : "S/"} {fmt(montoCobroHospedaje)}</div>
               </div>
-              {hayHospedajeQueCobrar && (
-                <React.Fragment>
-                  <SelectorMetodo valor={metodoHospedaje} onChange={setMetodoHospedaje} />
-                  {metodoHospedaje === "mixto" && (
-                    <DesgloseMixto partes={mixtoHospedaje} onChange={setMixtoHospedaje}
-                      total={round2(montoCobroHospedaje)} simbolo={monedaHospedaje === "USD" ? "US$" : "S/."} />
-                  )}
-                </React.Fragment>
+              <div style={detalleCobro}>
+                <span>Reserva US$ {fmt(hospedajeUsd)}</span>
+                {necesitaTcHosp && hayLineaHospedaje && <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.amber }}>× TC
+                  <input type="number" min="0" step="0.001" value={tipoCambioHospedaje} onChange={(e) => setTipoCambioHospedaje(e.target.value)}
+                    style={{ ...inputTc, border: `1px solid ${tipoCambioHospedajeOk ? T.cardBorder : T.red}` }} /> = S/ {fmt(reservaHospEnMoneda)}</span>}
+                {aplicarAdelantoA === "hospedaje" && adelantoNum > 0 && <span style={{ color: T.green }}>− Adelanto {adelantoMoneda === "USD" ? "US$" : "S/"} {fmt(adelantoNum)}{necesitaTcAdelHosp ? <React.Fragment> (TC <input type="number" min="0" step="0.001" value={tipoCambioAdelanto} onChange={(e) => setTipoCambioAdelanto(e.target.value)} style={{ ...inputTc, border: `1px solid ${tcAdel > 0 ? T.cardBorder : T.red}` }} />)</React.Fragment> : ""} = − {monedaHospedaje === "USD" ? "US$" : "S/"} {fmt(adelantoHospEnMoneda)}</span>}
+                {["Booking.com", "Expedia"].includes(folio.canalOrigen) && <BotonModalidadCobro reservaId={reservaSel.reserva_id} canal={folio.canalOrigen} actual="hotel" onCambio={cargarFolio} />}
+              </div>
+              {hayHospedajeQueCobrar && metodoHospedaje === "mixto" && (
+                <DesgloseMixto partes={mixtoHospedaje} onChange={setMixtoHospedaje} total={round2(montoCobroHospedaje)} simbolo={monedaHospedaje === "USD" ? "US$" : "S/."} />
               )}
-              {!hayHospedajeQueCobrar && <div style={{ fontSize: 12, color: T.green }}>Cubierto por adelanto</div>}
             </div>
             )}
 
-            {/* CONSUMO */}
-            <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 16, marginBottom: 14 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>🍽️ Consumo <span style={{ color: T.ivoryMuted, fontWeight: 400, fontSize: 12 }}>(IGV incluido)</span></div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: T.ivoryMuted, marginBottom: 4 }}>
-                <span>S/ {fmt(consumoSoles)}</span>
-                <span>≈ US$ {fmt(consumoUsd)}</span>
-              </div>
-              {Object.keys(folio.desglosePorCategoria || {}).length > 0 && (
-                <div style={{ fontSize: 11, color: T.ivoryMuted, marginBottom: 10 }}>
-                  {Object.entries(folio.desglosePorCategoria).map(([cat, monto]) => (
-                    <div key={cat}>· {cat}: S/ {fmt(monto)}</div>
-                  ))}
-                </div>
-              )}
-              {aplicarAdelantoA === "consumo" && adelantoMonto > 0 && (
-                <div style={{ fontSize: 11.5, color: T.green, marginBottom: 8 }}>
-                  − Adelanto ({adelantoMoneda === "USD" ? "US$" : "S/"} {fmt(adelantoNum)}): − {monedaConsumo === "USD" ? "US$" : "S/"} {fmt(adelantoConsEnMoneda)} → saldo {monedaConsumo === "USD" ? "US$" : "S/"} {fmt(montoCobroConsumo)}
-                </div>
-              )}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
-                <div style={{ fontSize: 12, color: T.ivoryMuted }}>Cobrar en:</div>
+            {/* Consumo en una fila */}
+            <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 12px", marginBottom: 10 }}>
+              <div style={filaCobro}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, minWidth: 108 }}>🍽️ Consumo</div>
                 <BotonMoneda moneda={monedaConsumo} onChange={setMonedaConsumo} />
-              </div>
-
-              {necesitaTcAdelCons && (
-                <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
-                  <span style={{ fontSize: 11.5, color: T.green, flex: 1 }}>Tipo de cambio del adelanto — S/ por US$1:</span>
-                  <input type="number" min="0" step="0.001" value={tipoCambioAdelanto}
-                    onChange={(e) => setTipoCambioAdelanto(e.target.value)}
-                    style={{ width: 90, background: T.bg, border: `1px solid ${tcAdel > 0 ? T.cardBorder : T.red}`, borderRadius: 6, padding: "6px 8px", color: T.ivory, fontSize: 13 }} />
+                <div style={{ flex: 1, minWidth: 240 }}>
+                  {hayConsumoQueCobrar ? <SelectorMetodo valor={metodoConsumo} onChange={setMetodoConsumo} /> : <span style={{ fontSize: 12, color: T.green }}>{consumoSoles > 0.009 ? "✓ Cubierto por adelanto" : "Sin consumos"}</span>}
                 </div>
-              )}
-              {necesitaTcCons && hayLineaConsumo && (
-                <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
-                  <span style={{ fontSize: 11.5, color: T.amber, flex: 1 }}>Tipo de cambio (compra) — S/ por US$1:</span>
-                  <input type="number" min="0" step="0.001" value={tipoCambioConsumo}
-                    onChange={(e) => setTipoCambioConsumo(e.target.value)}
-                    style={{
-                      width: 90, background: T.bg, border: `1px solid ${tipoCambioConsumoOk ? T.cardBorder : T.red}`,
-                      borderRadius: 6, padding: "6px 8px", color: T.ivory, fontSize: 13,
-                    }} />
-                </div>
-              )}
-
-              <div style={{ fontSize: 20, fontWeight: 700, color: T.gold, textAlign: "right", margin: "8px 0" }}>
-                {monedaConsumo === "USD" ? "US$" : "S/."} {fmt(montoCobroConsumo)}
+                <div style={{ fontSize: 18, fontWeight: 800, color: T.gold, whiteSpace: "nowrap" }}>{monedaConsumo === "USD" ? "US$" : "S/"} {fmt(montoCobroConsumo)}</div>
               </div>
-              {hayConsumoQueCobrar && (
-                <React.Fragment>
-                  <SelectorMetodo valor={metodoConsumo} onChange={setMetodoConsumo} />
-                  {metodoConsumo === "mixto" && (
-                    <DesgloseMixto partes={mixtoConsumo} onChange={setMixtoConsumo}
-                      total={round2(montoCobroConsumo)} simbolo={monedaConsumo === "USD" ? "US$" : "S/."} />
-                  )}
-                </React.Fragment>
+              <div style={detalleCobro}>
+                <span>S/ {fmt(consumoSoles)}{Object.keys(folio.desglosePorCategoria || {}).length > 0 ? " (" + Object.entries(folio.desglosePorCategoria).map(([cat, monto]) => `${cat} ${fmt(monto)}`).join(" · ") + ")" : ""}</span>
+                {necesitaTcCons && hayLineaConsumo && <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.amber }}>÷ TC compra
+                  <input type="number" min="0" step="0.001" value={tipoCambioConsumo} onChange={(e) => setTipoCambioConsumo(e.target.value)}
+                    style={{ ...inputTc, border: `1px solid ${tipoCambioConsumoOk ? T.cardBorder : T.red}` }} /></span>}
+                {aplicarAdelantoA === "consumo" && adelantoNum > 0 && <span style={{ color: T.green }}>− Adelanto {adelantoMoneda === "USD" ? "US$" : "S/"} {fmt(adelantoNum)}{necesitaTcAdelCons ? <React.Fragment> (TC <input type="number" min="0" step="0.001" value={tipoCambioAdelanto} onChange={(e) => setTipoCambioAdelanto(e.target.value)} style={{ ...inputTc, border: `1px solid ${tcAdel > 0 ? T.cardBorder : T.red}` }} />)</React.Fragment> : ""} = − {monedaConsumo === "USD" ? "US$" : "S/"} {fmt(adelantoConsEnMoneda)}</span>}
+              </div>
+              {hayConsumoQueCobrar && metodoConsumo === "mixto" && (
+                <DesgloseMixto partes={mixtoConsumo} onChange={setMixtoConsumo} total={round2(montoCobroConsumo)} simbolo={monedaConsumo === "USD" ? "US$" : "S/."} />
               )}
-              {!hayConsumoQueCobrar && <div style={{ fontSize: 12, color: T.green }}>Cubierto por adelanto</div>}
             </div>
 
-            {/* PROPINA (opcional) — 25 set, pedido de Dante: cuando el huésped
-                pide agregar un monto extra para el personal después de ver su
-                cuenta. Va en el MISMO pago/comprobante que hospedaje/consumo
-                (nunca aparte), y no lleva IGV — ver haylliDescripcionItem()
-                y el desglose igv_type en el servidor. */}
-            <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 16, marginBottom: 14 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>💛 Propina (opcional)</div>
-              <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 10 }}>
-                Si el huésped pide agregar un monto extra como propina para el personal, ingrésalo aquí — se cobra junto con el resto y sale en el mismo comprobante, sin IGV.
-              </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
-                <input type="number" min="0" step="0.01" value={montoPropina}
-                  onChange={(e) => setMontoPropina(e.target.value)}
-                  placeholder="0.00"
-                  style={{ flex: 1, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "9px 12px", color: T.ivory, fontSize: 14 }} />
-                <BotonMoneda moneda={monedaPropina} onChange={setMonedaPropina} />
+            {/* Propina, adelanto y comprobante en una misma fila (23 dic, Dante); en celular se apilan */}
+            <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 12px", marginBottom: 14 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, alignItems: "start" }}>
+                <div>
+                  <div style={tituloMini}>💛 Propina <span style={{ fontWeight: 400, color: T.ivoryMuted }}>(opcional, sin IGV)</span></div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input type="number" min="0" step="0.01" value={montoPropina} onChange={(e) => setMontoPropina(e.target.value)} placeholder="0.00" style={inputMini} />
+                    <BotonMoneda moneda={monedaPropina} onChange={setMonedaPropina} />
+                  </div>
+                </div>
+                <div>
+                  <div style={tituloMini}>💰 Adelanto ya pagado</div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input type="number" min="0" step="0.01" value={adelantoMonto} onChange={(e) => setAdelantoMonto(Number(e.target.value) || 0)} style={inputMini} />
+                    <BotonMoneda moneda={adelantoMoneda} onChange={setAdelantoMoneda} />
+                  </div>
+                  <select value={aplicarAdelantoA} onChange={(e) => setAplicarAdelantoA(e.target.value)} style={{ ...inputMini, marginTop: 6, width: "100%" }}>
+                    <option value="hospedaje">Aplicar a hospedaje</option>
+                    <option value="consumo">Aplicar a consumo</option>
+                    <option value="ninguno">No aplicar</option>
+                  </select>
+                  {(folio?.formaPagoDirecto === "total" || folio?.formaPagoDirecto === "adelanto" || folio?.adelantoMetodo) && (
+                    <div style={{ fontSize: 10.5, color: T.ivoryMuted, marginTop: 4 }}>
+                      {folio.formaPagoDirecto === "total" ? "Pagó el 100% antes" : "Adelanto"}
+                      {folio.adelantoMetodo ? ` · ${({ transferencia: "Transferencia", yape: "Yape", pos: "Tarjeta / link web", efectivo: "Efectivo" })[folio.adelantoMetodo] || folio.adelantoMetodo}` : ""}
+                      {folio.adelantoFecha ? ` · ${String(folio.adelantoFecha).slice(8, 10)}/${String(folio.adelantoFecha).slice(5, 7)}/${String(folio.adelantoFecha).slice(0, 4)}` : ""}
+                    </div>
+                  )}
+                </div>
+                {hayComprobantePorEmitir ? (
+                <div>
+                  <div style={tituloMini}>🧾 Comprobante (SUNAT)</div>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    {[{ valor: "boleta", label: "Boleta" }, { valor: "factura", label: "Factura" }].map((op) => (
+                      <button key={op.valor} onClick={() => setTipoComprobante(op.valor)} style={{
+                        flex: 1, padding: "7px 0", borderRadius: 8, cursor: "pointer", fontSize: 12, fontWeight: 600,
+                        border: tipoComprobante === op.valor ? `2px solid ${T.gold}` : `1px solid ${T.cardBorder}`,
+                        background: tipoComprobante === op.valor ? "rgba(201,162,75,0.15)" : T.bg,
+                        color: tipoComprobante === op.valor ? T.gold : T.ivoryMuted,
+                      }}>{op.label}</button>
+                    ))}
+                  </div>
+                  <input type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} title="Fecha de emisión: déjala vacía para emitir con la fecha de hoy" style={{ ...inputMini, marginTop: 6, width: "100%" }} />
+                  <div style={{ fontSize: 10, color: T.ivoryMuted, marginTop: 2 }}>Fecha vacía = hoy. Uno por moneda ({Object.keys(gruposComprobantePorMoneda).map(m => gruposComprobantePorMoneda[m].join("+")).join(" · ")}).</div>
+                </div>
+                ) : !puedeEmitir && (hayHospedajeQueCobrar || hayConsumoQueCobrar) ? (
+                <div style={{ fontSize: 11.5, color: T.ivoryMuted }}>🧾 La boleta/factura la emite después Dante, Yanet o Royer desde "Corregir un pago anterior"; tú solo cierras el cobro.</div>
+                ) : null}
               </div>
               {hayPropinaQueCobrar && (
-                <React.Fragment>
+                <div style={{ marginTop: 10 }}>
                   <SelectorMetodo valor={metodoPropina} onChange={setMetodoPropina} />
                   {metodoPropina === "mixto" && (
-                    <DesgloseMixto partes={mixtoPropina} onChange={setMixtoPropina}
-                      total={round2(Number(montoPropina) || 0)} simbolo={monedaPropina === "USD" ? "US$" : "S/."} />
+                    <DesgloseMixto partes={mixtoPropina} onChange={setMixtoPropina} total={round2(Number(montoPropina) || 0)} simbolo={monedaPropina === "USD" ? "US$" : "S/."} />
                   )}
-                </React.Fragment>
-              )}
-            </div>
-
-            {/* ADELANTO — en la moneda en que se pagó (S/ o US$) */}
-            <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 16, marginBottom: 20 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10 }}>💰 Adelanto ya pagado</div>
-              {(folio?.formaPagoDirecto === "total" || folio?.formaPagoDirecto === "adelanto" || folio?.adelantoMetodo) && (
-                <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 8 }}>
-                  {folio.formaPagoDirecto === "total" ? "Pagó el 100% antes" : "Adelanto"}
-                  {folio.adelantoMetodo ? ` · ${({ transferencia: "Transferencia", yape: "Yape", pos: "Tarjeta / link web", efectivo: "Efectivo" })[folio.adelantoMetodo] || folio.adelantoMetodo}` : ""}
-                  {folio.adelantoFecha ? ` · ${String(folio.adelantoFecha).slice(8, 10)}/${String(folio.adelantoFecha).slice(5, 7)}/${String(folio.adelantoFecha).slice(0, 4)}` : ""}
-                  {" — el comprobante sale por el total; esto no se cobra hoy."}
                 </div>
               )}
-              <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 6 }}>
-                <span style={{ fontSize: 14, color: T.ivoryMuted }}>{adelantoMoneda === "USD" ? "US$" : "S/"}</span>
-                <input type="number" min="0" step="0.01" value={adelantoMonto}
-                  onChange={(e) => setAdelantoMonto(Number(e.target.value) || 0)}
-                  style={{
-                    flex: 1, background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8,
-                    padding: "9px 12px", color: T.ivory, fontSize: 14,
-                  }} />
-                <BotonMoneda moneda={adelantoMoneda} onChange={setAdelantoMoneda} />
-              </div>
-              <div style={{ fontSize: 11, color: T.ivoryMuted, marginBottom: 10 }}>Escribe el adelanto en la moneda en que lo pagó el huésped; se convierte solo a la moneda del cobro.</div>
-              <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 8 }}>Aplicar este adelanto a:</div>
-              <div style={{ display: "flex", gap: 6 }}>
-                {[
-                  { valor: "hospedaje", label: "Hospedaje" },
-                  { valor: "consumo", label: "Consumo" },
-                  { valor: "ninguno", label: "Ninguno" },
-                ].map((op) => (
-                  <button key={op.valor} onClick={() => setAplicarAdelantoA(op.valor)} style={{
-                    flex: 1, padding: "8px 0", borderRadius: 8, cursor: "pointer", fontSize: 12, fontWeight: 600,
-                    border: aplicarAdelantoA === op.valor ? `2px solid ${T.gold}` : `1px solid ${T.cardBorder}`,
-                    background: aplicarAdelantoA === op.valor ? "rgba(201,162,75,0.15)" : T.bg,
-                    color: aplicarAdelantoA === op.valor ? T.gold : T.ivoryMuted,
-                  }}>{op.label}</button>
-                ))}
-              </div>
+              {hayComprobantePorEmitir && tipoComprobante === "factura" && (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 8, marginTop: 10 }}>
+                  <input value={facturaRuc} maxLength={11} onChange={(e) => setFacturaRuc(e.target.value.replace(/\D/g, ""))} placeholder="RUC del cliente (11 dígitos)" style={inputMini} />
+                  <input value={facturaRazonSocial} onChange={(e) => setFacturaRazonSocial(e.target.value)} placeholder="Razón social" style={inputMini} />
+                </div>
+              )}
             </div>
-
-            {!puedeEmitir && (hayHospedajeQueCobrar || hayConsumoQueCobrar) && (
-              <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 14 }}>
-                🧾 La boleta/factura de esta cuenta la emite después Dante, Yanet o Royer desde "Corregir un pago anterior" — tú solo cierras el cobro.
-              </div>
-            )}
-
-            {/* COMPROBANTE ELECTRÓNICO — se emite AUTOMÁTICAMENTE contra SUNAT
-                (vía HaylliERP) al confirmar la vista previa. No es opcional
-                para quien tiene permiso de emitir (sesion.puede_emitir_comprobantes):
-                se emite un comprobante por cada moneda distinta que se cobre.
-                Quien no tiene ese permiso nunca ve esta sección — ver
-                gruposComprobantePorMoneda más arriba. */}
-            {hayComprobantePorEmitir && (
-              <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 16, marginBottom: 20 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>🧾 Comprobante electrónico (SUNAT)</div>
-                <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 12 }}>
-                  Se emitirá automáticamente al confirmar, uno por cada moneda distinta que se esté cobrando ({Object.keys(gruposComprobantePorMoneda).map(m => gruposComprobantePorMoneda[m].join("+")).join(" · ")}).
-                </div>
-                <div style={{ display: "flex", gap: 6, marginBottom: tipoComprobante === "factura" ? 12 : 0 }}>
-                  {[{ valor: "boleta", label: "Boleta" }, { valor: "factura", label: "Factura" }].map((op) => (
-                    <button key={op.valor} onClick={() => setTipoComprobante(op.valor)} style={{
-                      flex: 1, padding: "8px 0", borderRadius: 8, cursor: "pointer", fontSize: 12, fontWeight: 600,
-                      border: tipoComprobante === op.valor ? `2px solid ${T.gold}` : `1px solid ${T.cardBorder}`,
-                      background: tipoComprobante === op.valor ? "rgba(201,162,75,0.15)" : T.bg,
-                      color: tipoComprobante === op.valor ? T.gold : T.ivoryMuted,
-                    }}>{op.label}</button>
-                  ))}
-                </div>
-                {tipoComprobante === "factura" && (
-                  <React.Fragment>
-                    <div style={{ marginBottom: 8 }}>
-                      <div style={{ fontSize: 10.5, color: T.ivoryMuted, marginBottom: 4 }}>RUC del cliente (11 dígitos)</div>
-                      <input value={facturaRuc} maxLength={11}
-                        onChange={(e) => setFacturaRuc(e.target.value.replace(/\D/g, ""))}
-                        placeholder="Ej: 20605979034"
-                        style={{ width: "100%", background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "8px 10px", color: T.ivory, fontSize: 13 }} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 10.5, color: T.ivoryMuted, marginBottom: 4 }}>Razón social</div>
-                      <input value={facturaRazonSocial}
-                        onChange={(e) => setFacturaRazonSocial(e.target.value)}
-                        placeholder="Ej: Empresa S.A.C."
-                        style={{ width: "100%", background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "8px 10px", color: T.ivory, fontSize: 13 }} />
-                    </div>
-                  </React.Fragment>
-                )}
-                <div style={{ marginTop: 12 }}>
-                  <div style={{ fontSize: 10.5, color: T.ivoryMuted, marginBottom: 4 }}>Fecha de emisión (opcional — solo para cerrar cuentas atrasadas de agosto con fecha 31/08/2026; déjalo vacío para emitir con la fecha de hoy)</div>
-                  <input type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)}
-                    style={{ width: "100%", background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "8px 10px", color: T.ivory, fontSize: 13 }} />
-                </div>
-              </div>
-            )}
 
             {errorEnvio && (
               <div style={{ background: "rgba(184,63,50,0.12)", border: "1px solid #A83E32", color: "#D98A7D", borderRadius: 10, padding: "10px 14px", fontSize: 13, marginBottom: 14 }}>
@@ -3629,6 +3478,7 @@ function CheckoutPantalla() {
             }}>
               {puedeEnviar ? (hayComprobantePorEmitir ? "Ver vista previa del comprobante →" : "✓ Cerrar cuenta") : "Revisa los montos antes de continuar"}
             </button>
+            {EMBEBIDO && <div style={{ textAlign: "right", marginTop: 10 }}><button onClick={() => setModo("corregir")} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, textDecoration: "underline", cursor: "pointer" }}>Corregir un pago anterior</button></div>}
           </React.Fragment>
           )}
           </React.Fragment>
