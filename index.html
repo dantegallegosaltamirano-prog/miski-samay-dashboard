@@ -915,16 +915,22 @@ const consumos = d ? n(d.consumos) : 0;
 const pendCons = Math.max(0, consumos - consCobradoPen);
 // Total cobrado por moneda
 const tot = { USD: 0, PEN: 0 };
-tot[mon === "PEN" ? "PEN" : "USD"] += n(b.pagado);
-const alojMismaMon = aloj.filter((p) => (p.moneda || "USD") === mon).reduce((a, p) => a + n(p.monto_alojamiento), 0);
-const doble = b.total != null && n(b.pagado) + alojMismaMon > n(b.total) + 0.5;
+// Si ya hay check-in en la app, se usan sus montos (total de la estadía y lo pagado antes); si no, los de Areca
+const ci = d && d.checkin && d.checkin.total > 0.009 ? d.checkin : null;
+const totalAloj = ci ? ci.total : b.total;
+const pagadoAntes = ci ? ci.adelanto : n(b.pagado);
+tot.USD += pagadoAntes;
+const alojUsd = aloj.reduce((a, p) => a + (p.moneda === "PEN" ? (n(p.tipo_cambio_usado) > 0 ? n(p.monto_alojamiento) / n(p.tipo_cambio_usado) : 0) : n(p.monto_alojamiento)), 0);
+const saldoAloj = totalAloj != null ? Math.max(0, n(totalAloj) - pagadoAntes - alojUsd) : null;
+const doble = totalAloj != null && pagadoAntes + alojUsd > n(totalAloj) + 0.5;
 for (const p of pagos) tot[p.moneda === "PEN" ? "PEN" : "USD"] += n(p.monto_alojamiento) + n(p.monto_consumos) + n(p.monto_propina);
 return <div>
 <div style={sub}>🛏️ Alojamiento</div>
-{fila("Total de la reserva", <b>{b.total != null ? sim(mon) + f2(b.total) : "—"}</b>)}
-{fila(aloj.length ? "Pagado registrado en Areca" : "Pagado", sim(mon) + f2(b.pagado))}
+{fila(ci ? "Total de la estadía (check-in)" : "Total de la reserva", <b>{totalAloj != null ? "US$ " + f2(totalAloj) : "—"}</b>)}
+{fila(ci ? "Pagado antes del check-out" : "Pagado", "US$ " + f2(pagadoAntes))}
 {aloj.map((p) => <React.Fragment key={"a" + p.id}>{fila("Cobrado en check-out: " + desc(p), sim(p.moneda) + f2(p.monto_alojamiento))}</React.Fragment>)}
-{doble && <div style={{ fontSize: 11, color: T.amber, marginTop: 4 }}>⚠️ Lo pagado supera el total de la reserva: puede que el mismo pago esté registrado en Areca y en el check-out.</div>}
+{saldoAloj != null && fila("Saldo del alojamiento", <b style={{ color: saldoAloj > 0.5 ? "#E0574A" : T.green }}>US$ {f2(saldoAloj)}</b>)}
+{doble && <div style={{ fontSize: 11, color: T.amber, marginTop: 4 }}>⚠️ Lo cobrado supera el total de la estadía: revisa si se cobró dos veces.</div>}
 <div style={sub}>🍽️ Consumos</div>
 {!d ? fila("Cargando…", "") : <React.Fragment>
 {fila("Consumos cargados", "S/ " + f2(consumos))}
@@ -1050,8 +1056,6 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 <div style={caja}>
 <div style={titulo}>Pagos</div>
 <CobrosFicha ids={Object.values(porDomo).map((x) => x && x.reserva_id).filter(Boolean)} mon={mon} b={b} clave={String(outListo) + panel} />
-<div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "8px 0" }} />
-<div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Saldo pendiente del alojamiento</span><b style={{ color: saldo > 0.5 ? "#E0574A" : T.green }}>{dinero(saldo)}</b></div>
 {estadoPago && <div style={{ marginTop: 8, textAlign: "center", fontSize: 11.5, fontWeight: 800, color: estadoPago[1], border: `1px solid ${estadoPago[1]}`, borderRadius: 8, padding: "4px" }}>{estadoPago[0]}</div>}
 </div>
 <div style={caja}>
