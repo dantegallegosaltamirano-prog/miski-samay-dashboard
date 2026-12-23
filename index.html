@@ -977,6 +977,7 @@ const abrirPanel = (k) => { if ((panel === "out" || panel === "in") && onCambio)
 const info = porDomo[domoSel] || {};
 const id = info.reserva_id;
 const estado = info.estado;
+const cerradaTodo = domos.every((d2) => (porDomo[d2] || {}).estado === "check_out");
 const etiquetas = { confirmada: ["Por llegar", T.gold], pendiente: ["Por llegar", T.gold], check_in: ["Alojado", T.green], check_out: ["Check-out hecho", T.ivoryMuted], cancelada: ["Cancelada", "#D98A7D"] };
 const [estTxt, estColor] = etiquetas[estado] || (b.cancelada ? etiquetas.cancelada : ["Confirmada", T.gold]);
 const noches = Math.max(1, Math.round((new Date(b.salida + "T12:00:00Z") - new Date(b.llegada + "T12:00:00Z")) / 86400000));
@@ -1094,6 +1095,8 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 : <ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={null} />}</div>}
 
 {/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
+{/* Con el check-out cerrado en todos los domos, la ficha termina en la nota (23 dic, Dante) */}
+{!cerradaTodo && <React.Fragment>
 {!panel && calCanal(b.canal).k === "directo" && <TarifaDirectaFicha b={b} dm={domoSel} />}
 {!panel && !b.soloApp && <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />}
 {!panel && b.soloApp && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 12 }}>Estadía pasada registrada en la app (anterior a Areca o ya fuera de su ventana): no se edita en Areca desde aquí.</div>}
@@ -1114,6 +1117,7 @@ return <tr key={d} onClick={() => setDomoSel(d)} style={{ cursor: "pointer", bac
 <td style={{ padding: "8px 10px" }}>{x.total != null ? dinero(x.total) : domos.length === 1 && b.total != null ? dinero(b.total) : "—"}</td>
 <td style={{ padding: "8px 10px", color: et ? et[1] : T.ivoryMuted }}>{et ? et[0] : x.reserva_id ? "—" : "No sincronizada"}</td></tr>; })}
 </tbody></table></div>
+</React.Fragment>}
 </div>
 </div>
 );
