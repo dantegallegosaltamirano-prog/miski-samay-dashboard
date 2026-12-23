@@ -1009,10 +1009,13 @@ return (
 <div style={{ fontSize: 21, fontWeight: 800, marginTop: 2 }}>{b.huesped || "Sin nombre"}</div>
 {docTexto((b.huespedes_lista || [])[0]) && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 1 }}>🪪 {docTexto(b.huespedes_lista[0])}</div>}
 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
+{panel && <span style={{ fontSize: 13, fontWeight: 700 }}>📅 {fl(b.llegada).replace(/ de \d{4}$| \d{4}$/, "")} – {fl(b.salida)} · {noches} noche{noches === 1 ? "" : "s"}</span>}
 <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{canalTxt}</span>
+{!panel && <React.Fragment>
 <span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>
 {llegaHoy && <span style={{ color: T.gold, fontSize: 12, fontWeight: 700 }}>● Llega hoy</span>}
 {saleHoy && <span style={{ color: T.amber, fontSize: 12, fontWeight: 700 }}>● Sale hoy</span>}
+</React.Fragment>}
 </div>
 </div>
 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>{panel && <button onClick={() => { if ((panel === "out" || panel === "in") && onCambio) onCambio(); setPanel(""); }} style={{ cursor: "pointer" }}>↩️ Volver a la ficha</button>}<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 20, cursor: "pointer" }}>✕</button></div>
@@ -1101,8 +1104,8 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 {!panel && !b.soloApp && <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />}
 {!panel && b.soloApp && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 12 }}>Estadía pasada registrada en la app (anterior a Areca o ya fuera de su ventana): no se edita en Areca desde aquí.</div>}
 
-{/* Desglose por habitación */}
-<div style={{ ...caja, marginTop: 12, padding: 0, overflowX: "auto" }}>
+{/* Desglose por habitación (no con Check-in, Consumos o Check-out abiertos) */}
+{!panel && <div style={{ ...caja, marginTop: 12, padding: 0, overflowX: "auto" }}>
 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
 <thead><tr>{["Habitación", "Tarifa", "Adultos", "Período", "Noches", "Total", "Estado en la app"].map((h) => <th key={h} style={{ textAlign: "left", padding: "8px 10px", fontSize: 11, color: T.ivoryMuted, borderBottom: `1px solid ${T.cardBorder}` }}>{h}</th>)}</tr></thead>
 <tbody>{domos.map((d) => { const x = porDomo[d] || {}; const ll = x.llegada || b.llegada, sa = x.salida || b.salida;
@@ -1116,7 +1119,7 @@ return <tr key={d} onClick={() => setDomoSel(d)} style={{ cursor: "pointer", bac
 <td style={{ padding: "8px 10px" }}>{n}</td>
 <td style={{ padding: "8px 10px" }}>{x.total != null ? dinero(x.total) : domos.length === 1 && b.total != null ? dinero(b.total) : "—"}</td>
 <td style={{ padding: "8px 10px", color: et ? et[1] : T.ivoryMuted }}>{et ? et[0] : x.reserva_id ? "—" : "No sincronizada"}</td></tr>; })}
-</tbody></table></div>
+</tbody></table></div>}
 </React.Fragment>}
 </div>
 </div>
