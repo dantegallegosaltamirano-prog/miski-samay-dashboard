@@ -348,8 +348,9 @@ return (
 );
 }
 
-function EdicionAreca({ b, dm, libres, onCambio }) {
+function EdicionAreca({ b, dm, libres, onCambio, abrir }) {
 const [abierto, setAbierto] = useState("");
+useEffect(() => { if (abrir && abrir.k) setAbierto(abrir.k); }, [abrir && abrir.t]);
 const [viva, setViva] = useState(null);
 const [cuentas, setCuentas] = useState([]);
 const [msg, setMsg] = useState(null);
@@ -969,6 +970,10 @@ const [outListo, setOutListo] = useState(false);
 const [inListo, setInListo] = useState(false);
 // Enviar confirmación desde la ficha: abre directo el mensaje de WhatsApp / correo (18 dic)
 const [confAbierta, setConfAbierta] = useState(false);
+// Menú de tres puntos (23 dic, Dante): enviar confirmación y anular reserva
+const [menu3, setMenu3] = useState(false);
+const [abrirEd, setAbrirEd] = useState(null);
+const [cobrosCab, setCobrosCab] = useState(null);
 useEffect(() => { const f = (e) => { if (!e.data) return; if (e.data.tipo === "miski-conf-cerrar") setConfAbierta(false); if (e.data.tipo === "miski-conf-enviada") onCambio && onCambio(); }; window.addEventListener("message", f); return () => window.removeEventListener("message", f); }, []);
 useEffect(() => { setOutListo(false); }, [domoSel]);
 const hecho = (k) => (k === "in" && (estado === "check_in" || estado === "check_out" || outListo || inListo)) || (k === "out" && (estado === "check_out" || outListo));
@@ -978,6 +983,8 @@ const info = porDomo[domoSel] || {};
 const id = info.reserva_id;
 const estado = info.estado;
 const cerradaTodo = domos.every((d2) => (porDomo[d2] || {}).estado === "check_out");
+const idsFicha = domos.map((d2) => (porDomo[d2] || {}).reserva_id).filter(Boolean);
+useEffect(() => { if (!idsFicha.length) return; fetch(`${API_BASE_URL}/api/cobros-ficha?ids=${idsFicha.join(",")}&t=${Date.now()}`).then((r) => r.json()).then(setCobrosCab).catch(() => {}); }, [idsFicha.join(","), panel, inListo, outListo]);
 const etiquetas = { confirmada: ["Por llegar", T.gold], pendiente: ["Por llegar", T.gold], check_in: ["Alojado", T.green], check_out: ["Check-out hecho", T.ivoryMuted], cancelada: ["Cancelada", "#D98A7D"] };
 const [estTxt, estColor] = etiquetas[estado] || (b.cancelada ? etiquetas.cancelada : ["Confirmada", T.gold]);
 const noches = Math.max(1, Math.round((new Date(b.salida + "T12:00:00Z") - new Date(b.llegada + "T12:00:00Z")) / 86400000));
@@ -1012,8 +1019,15 @@ return (
 {panel && <span style={{ fontSize: 13, fontWeight: 700 }}>📅 {fl(b.llegada).replace(/ de \d{4}$| \d{4}$/, "")} – {fl(b.salida)} · {noches} noche{noches === 1 ? "" : "s"}</span>}
 <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{canalTxt}</span>
 {/* Pagado / por cobrar (23 dic, Dante): con check-out cerrado cuenta como pagado; si no, según el saldo de Areca */}
-{(cerradaTodo || b.total != null) && (() => { const otaCollect = /OTA\s*collect/i.test(String(b.notas_internas || "") + " " + String(b.notas || "")); const ok = cerradaTodo || otaCollect || saldo <= 0.5; const col = ok ? T.green : "#E0574A";
-return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,143,113,0.18)" : "rgba(224,87,74,0.15)", color: col, borderRadius: 6, padding: "2px 10px", fontWeight: 800, fontSize: 11.5 }}>{ok ? (otaCollect && !cerradaTodo && saldo > 0.5 ? "✓ PAGADO A LA OTA" : "✓ PAGADO") : `POR COBRAR ${dinero(saldo)}`}</span>; })()}
+{(cerradaTodo || b.total != null) && (() => { const otaCollect = /OTA\s*collect/i.test(String(b.notas_internas || "") + " " + String(b.notas || ""));
+// Monto por cobrar: con check-in hecho, lo que se aprobó ahí (total − pagado antes); si no, el saldo de Areca
+// y en Booking se le suma 10 % de servicio + 10 % de impuesto (regla de Dante), salvo que Areca ya los incluya
+const ciCab = cobrosCab && cobrosCab.checkin && cobrosCab.checkin.total > 0.009 ? cobrosCab.checkin : null;
+let porCobrar = saldo;
+if (ciCab) porCobrar = Math.max(0, ciCab.total - ciCab.adelanto);
+else if (/booking/i.test(b.canal || "") && saldo > 0.5) { const pn = (b.total || 0) / noches; const inc = Math.abs(pn / 1.2 * 2 - Math.round(pn / 1.2 * 2)) < 0.001 && Math.abs(pn * 2 - Math.round(pn * 2)) > 0.001; if (!inc) porCobrar = saldo * 1.2; }
+const ok = cerradaTodo || otaCollect || porCobrar <= 0.5; const col = ok ? T.green : "#E0574A";
+return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,143,113,0.18)" : "rgba(224,87,74,0.15)", color: col, borderRadius: 6, padding: "2px 10px", fontWeight: 800, fontSize: 11.5 }}>{ok ? (otaCollect && !cerradaTodo && saldo > 0.5 ? "✓ PAGADO A LA OTA" : "✓ PAGADO") : `POR COBRAR ${dinero(porCobrar)}`}</span>; })()}
 {!panel && <React.Fragment>
 <span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>
 {llegaHoy && <span style={{ color: T.gold, fontSize: 12, fontWeight: 700 }}>● Llega hoy</span>}
@@ -1021,7 +1035,15 @@ return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,1
 </React.Fragment>}
 </div>
 </div>
-<div style={{ display: "flex", gap: 10, alignItems: "center" }}>{panel && <button onClick={() => { if ((panel === "out" || panel === "in") && onCambio) onCambio(); setPanel(""); }} style={{ cursor: "pointer" }}>↩️ Volver a la ficha</button>}<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 20, cursor: "pointer" }}>✕</button></div>
+<div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+<div style={{ position: "relative" }}>
+<button onClick={() => setMenu3((v) => !v)} title="Más opciones" style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, width: 34, height: 32, fontSize: 18, lineHeight: "18px", cursor: "pointer" }}>⋮</button>
+{menu3 && <div style={{ position: "absolute", right: 0, top: 38, zIndex: 30, background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 10, boxShadow: "0 8px 24px rgba(0,0,0,0.5)", minWidth: 200, overflow: "hidden" }}>
+{id && <button onClick={() => { setMenu3(false); setConfAbierta(Date.now()); }} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", color: T.ivory, padding: "10px 14px", fontSize: 13, cursor: "pointer" }}>✉️ Enviar confirmación</button>}
+{!b.soloApp && !b.cancelada && !cerradaTodo && <button onClick={() => { setMenu3(false); setPanel(""); setAbrirEd({ k: "cancelar", t: Date.now() }); setTimeout(() => { const el = document.getElementById("edicion-areca"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150); }} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderTop: `1px solid ${T.cardBorder}`, color: "#E0574A", padding: "10px 14px", fontSize: 13, cursor: "pointer" }}>🗑️ Anular reserva</button>}
+</div>}
+</div>
+{panel && <button onClick={() => { if ((panel === "out" || panel === "in") && onCambio) onCambio(); setPanel(""); }} style={{ cursor: "pointer" }}>↩️ Volver a la ficha</button>}<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 20, cursor: "pointer" }}>✕</button></div>
 </div>
 
 {/* Acciones */}
@@ -1104,7 +1126,7 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 {/* Con el check-out cerrado en todos los domos, la ficha termina en la nota (23 dic, Dante) */}
 {!cerradaTodo && <React.Fragment>
 {!panel && calCanal(b.canal).k === "directo" && <TarifaDirectaFicha b={b} dm={domoSel} />}
-{!panel && !b.soloApp && <EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} />}
+{!panel && !b.soloApp && <div id="edicion-areca"><EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} abrir={abrirEd} /></div>}
 {!panel && b.soloApp && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 12 }}>Estadía pasada registrada en la app (anterior a Areca o ya fuera de su ventana): no se edita en Areca desde aquí.</div>}
 
 {/* Desglose por habitación (no con Check-in, Consumos o Check-out abiertos) */}

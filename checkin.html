@@ -329,7 +329,10 @@ const [formaPago, setFormaPago] = useState("");
 const [formaPagoFalta, setFormaPagoFalta] = useState(false);
 // "Ver más detalles" (23 dic, Dante): la pantalla muestra datos, tarifa, domo y completar; el resto se despliega
 const [verDetalles, setVerDetalles] = useState(false);
-const [tocoPago, setTocoPago] = useState(false); // si se mostró por estar vacío, sigue visible al elegir
+const [tocoPago, setTocoPago] = useState(false);
+// Botones bajo la tarifa (23 dic, Dante): Asignar domo / Canal / Registrar pago
+const [seccion, setSeccion] = useState("");
+const [extras, setExtras] = useState([]); // acompañantes agregados a mano // si se mostró por estar vacío, sigue visible al elegir
 const [adelantoMetodo, setAdelantoMetodo] = useState("");
 const [adelantoFecha, setAdelantoFecha] = useState("");
 // Moneda del adelanto (24 oct): el huésped puede adelantar en S/ o US$.
@@ -488,7 +491,7 @@ celular: celular,
 correo: correo,
 canalOrigen: canal,
 referidoPor: referidoPorEnviar,
-acompanantes: acompanantesDeAreca(reserva.arecaHuespedes),
+acompanantes: [...acompanantesDeAreca(reserva.arecaHuespedes), ...extras.filter((x) => x.nombre.trim()).map((x) => ({ nombreCompleto: x.nombre.trim() + (x.tipo === "nino" ? ` (niño${x.edad ? ", " + x.edad + " años" : ""})` : ""), tipoDocumento: x.tipoDocumento || null, numeroDocumento: x.numeroDocumento.trim() || null }))],
 montoImpuesto: totales.impuesto,
 montoServicio: totales.servicio,
 montoComision: totales.comision,
@@ -618,23 +621,44 @@ return (
 
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Datos del huésped</div>
-{/* Datos del huésped en 2 filas (18 dic, Dante); el aviso de Areca va debajo */}
-<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr)", gap: 8, marginBottom: 10 }}>
+{/* Datos del huésped en una sola fila (23 dic, Dante); en celular se acomodan en 2 columnas */}
+<div style={{ display: "grid", gridTemplateColumns: window.innerWidth > 640 ? "minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.5fr)" : "minmax(0, 1fr) minmax(0, 1fr)", gap: 6, marginBottom: 10 }}>
 <label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Nombre completo<input style={inputStyle} placeholder="Nombre completo" value={nombre} onChange={(e) => setNombre(e.target.value)} /></label>
-<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Tipo de documento<select style={inputStyle} value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
-<option value="">Tipo de documento</option>
+<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Tipo doc.<select style={inputStyle} value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
+<option value="">Tipo</option>
 <option value="DNI">DNI</option>
 <option value="Pasaporte">Pasaporte</option>
 <option value="CE">Carné de Extranjería</option>
 </select></label>
-<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>N.º de documento<input style={inputStyle} placeholder="N° de documento" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value)} /></label>
+<label style={{ fontSize: 10.5, color: T.ivoryMuted }}>N.º doc.<input style={inputStyle} placeholder="N° de documento" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value)} /></label>
 <label style={{ fontSize: 10.5, color: T.ivoryMuted }}>País<select style={inputStyle} value={pais} onChange={(e) => setPais(e.target.value)}>
-<option value="">Selecciona país</option>
+<option value="">País</option>
 {PAISES.map((p) => <option key={p} value={p}>{p}</option>)}
 </select></label>
 <label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Celular<input style={inputStyle} placeholder="Celular" value={celular} onChange={(e) => setCelular(e.target.value)} /></label>
 <label style={{ fontSize: 10.5, color: T.ivoryMuted }}>Correo<input style={inputStyle} placeholder="Correo electrónico" value={correo} onChange={(e) => setCorreo(e.target.value)} /></label>
 </div>
+{/* Acompañantes (23 dic, Dante): los de Areca + los que se agreguen aquí; llenarlos es opcional */}
+{(() => { const deAreca = acompanantesDeAreca(reserva.arecaHuespedes);
+const fijar = (i, k, v) => setExtras((xs) => xs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+return <div style={{ borderTop: `1px solid ${T.cardBorder}`, paddingTop: 10, marginBottom: 6 }}>
+<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+<div style={{ fontSize: 12.5, fontWeight: 600 }}>👥 Acompañantes <span style={{ fontWeight: 400, color: T.ivoryMuted, fontSize: 11 }}>(opcional)</span></div>
+<div style={{ display: "flex", gap: 6 }}>
+<button type="button" onClick={() => setExtras((xs) => [...xs, { tipo: "adulto", nombre: "", tipoDocumento: "", numeroDocumento: "" }])} style={{ background: "transparent", border: `1px solid ${T.gold}`, color: T.gold, borderRadius: 8, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ Adulto</button>
+<button type="button" onClick={() => setExtras((xs) => [...xs, { tipo: "nino", nombre: "", tipoDocumento: "", numeroDocumento: "", edad: "" }])} style={{ background: "transparent", border: `1px solid ${T.gold}`, color: T.gold, borderRadius: 8, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ Niño</button>
+</div></div>
+{deAreca.map((a, i) => <div key={"a" + i} style={{ fontSize: 12, marginTop: 6, color: T.ivory }}>• {a.nombreCompleto}{a.numeroDocumento ? ` · ${a.tipoDocumento || "Doc."} ${a.numeroDocumento}` : <span style={{ color: T.amber }}> · falta documento</span>} <span style={{ color: T.ivoryMuted, fontSize: 11 }}>(desde Areca)</span></div>)}
+{extras.map((x, i) => <div key={"x" + i} style={{ display: "grid", gridTemplateColumns: window.innerWidth > 640 ? (x.tipo === "nino" ? "70px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 60px 28px" : "70px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 28px") : "minmax(0,1fr) minmax(0,1fr)", gap: 6, marginTop: 6, alignItems: "center" }}>
+<span style={{ fontSize: 11.5, color: T.gold, fontWeight: 700 }}>{x.tipo === "nino" ? "👶 Niño" : "🧑 Adulto"}</span>
+<input style={inputStyle} placeholder="Nombre completo" value={x.nombre} onChange={(e) => fijar(i, "nombre", e.target.value)} />
+<select style={inputStyle} value={x.tipoDocumento} onChange={(e) => fijar(i, "tipoDocumento", e.target.value)}><option value="">Tipo doc.</option><option value="DNI">DNI</option><option value="Pasaporte">Pasaporte</option><option value="CE">Carné de Extranjería</option></select>
+<input style={inputStyle} placeholder="N.º doc." value={x.numeroDocumento} onChange={(e) => fijar(i, "numeroDocumento", e.target.value)} />
+{x.tipo === "nino" && <input style={inputStyle} placeholder="Edad" value={x.edad} onChange={(e) => fijar(i, "edad", e.target.value.replace(/[^0-9]/g, "").slice(0, 2))} />}
+<button type="button" title="Quitar" onClick={() => setExtras((xs) => xs.filter((_, j) => j !== i))} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 16, cursor: "pointer" }}>✕</button>
+</div>)}
+{!deAreca.length && !extras.length && <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 4 }}>Sin acompañantes registrados.</div>}
+</div>; })()}
 {/* TAM oculta (18 dic, Dante): Migraciones no permite consultarla de forma automática (pide captcha), así que no ayuda. */}
 {false && tipoDocumento === "Pasaporte" && (
   <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 13 }}>
@@ -701,28 +725,7 @@ return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border:
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
 <div style={{ fontSize: 13, fontWeight: 600 }}>Tarifa de alojamiento (US$)</div>
-<div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-<select value={canal} onChange={(e) => { setCanal(e.target.value); setCanalConfirmado(false); }} style={{ background: T.bg, border: `1px solid ${canalFalta ? T.red : T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "4px 8px", fontSize: 12 }}>
-<option>Directo</option><option>Booking.com</option><option>Expedia</option><option>Airbnb</option><option>Lima Tours</option><option>HyperGuest</option>
-</select>
 
-{canal === "Directo" && (
-<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-<select value={referido} onChange={(e) => setReferido(e.target.value)} style={{
-background: T.bg, border: `1px solid ${referidoFalta ? T.red : T.cardBorder}`, color: T.ivory,
-borderRadius: 8, padding: "4px 8px", fontSize: 12,
-}}>
-<option value="">¿Quién refirió?</option>
-{OPCIONES_REFERIDO.map((op) => <option key={op} value={op}>{op}</option>)}
-</select>
-{referido === "Otro (especificar)" && (
-<input value={referidoOtro} onChange={(e) => setReferidoOtro(e.target.value)} placeholder="Nombre de quién refirió"
-style={{ background: T.bg, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "4px 8px", fontSize: 12, width: 160 }} />
-)}
-</div>
-)}
-
-</div>
 </div>
 
 {(() => {
@@ -816,7 +819,7 @@ setNoches((prev) => prev.map((n) => recalcularBooking({ ...n, base }, esBookingC
 </label>
 )}
 
-{canal === "Directo" ? ((verDetalles || tocoPago || !formaPago || formaPagoFalta) &&
+{canal === "Directo" ? ((verDetalles || seccion === "pago" || tocoPago || !formaPago || formaPagoFalta) &&
 <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: `1px solid ${formaPagoFalta ? T.red : T.cardBorder}`, background: T.bg }}>
 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>¿Cómo pagó?
 {reserva && reserva.arecaTotal != null && reserva.arecaPagado != null && <span style={{ fontSize: 11.5, fontWeight: 600, marginLeft: 8, color: Number(reserva.arecaPagado) <= 0.009 ? T.red : Number(reserva.arecaPagado) >= Number(reserva.arecaTotal) - 0.5 ? T.green : T.amber }}>
@@ -864,7 +867,7 @@ background: sel ? T.gold : T.card, color: sel ? T.bg : T.ivory, fontWeight: sel 
 El comprobante del check-out saldrá siempre por el total de la reserva (US$ {fmt(totales.totalUsd)}); lo pagado antes se descuenta del cobro.
 </div>
 </div>
-) : (verDetalles &&
+) : ((verDetalles || seccion === "pago") &&
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 10 }}>
 <span style={{ ...labelMuted, whiteSpace: "nowrap" }}>Adelanto pagado (US$)</span>
 <input style={{ ...inputStyle, maxWidth: 120 }} placeholder="0.00" value={adelantoPagado} onChange={(e) => setAdelantoPagado(e.target.value)} />
@@ -877,7 +880,43 @@ El check-in solo registra el adelanto (en su moneda). El saldo se calcula en el 
 {verDetalles && <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 10 }}>Montos traídos de Areca · revisa el detalle en la reserva de Areca si algo no cuadra</div>}
 </div>
 
-{CANALES_CON_COLLECT.includes(canal) && (verDetalles || tocoPago || !modalidadCobro || modalidadFalta) && (
+{/* Botones para elegir (23 dic, Dante) */}
+<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 12 }}>
+{[["domo", "🏕️ Asignar domo", domoSel || "falta"], ["canal", "🌐 Canal", canal === "Directo" && referido ? `Directo · ${referido === "Otro (especificar)" ? referidoOtro || "otro" : referido}` : canal], ["pago", "💵 Registrar pago", canal === "Directo" ? ({ hotel: "paga en el hotel", adelanto: "adelanto", total: "pagó el 100 %" }[formaPago] || "falta") : ({ hotel: "hotel collect", ota: "OTA collect" }[modalidadCobro] || "falta")]].map(([k2, t, v]) => {
+const sel = seccion === k2; const falta = v === "falta";
+return <button key={k2} type="button" onClick={() => setSeccion(sel ? "" : k2)} style={{ padding: "9px 6px", borderRadius: 10, cursor: "pointer", border: sel ? `2px solid ${T.gold}` : `1px solid ${falta ? T.red : T.cardBorder}`, background: sel ? "rgba(201,162,75,0.15)" : T.card, color: T.ivory, fontSize: 12.5, fontWeight: 700 }}>
+{t}<div style={{ fontSize: 10.5, fontWeight: 600, marginTop: 2, color: falta ? T.red : T.ivoryMuted }}>{v}</div></button>;
+})}
+</div>
+{(seccion === "canal" || canalFalta || referidoFalta) && (
+<div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 14, marginBottom: 16 }}>
+<div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Canal de la reserva</div>
+<div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+<select value={canal} onChange={(e) => { setCanal(e.target.value); setCanalConfirmado(false); }} style={{ background: T.bg, border: `1px solid ${canalFalta ? T.red : T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "4px 8px", fontSize: 12 }}>
+<option>Directo</option><option>Booking.com</option><option>Expedia</option><option>Airbnb</option><option>Lima Tours</option><option>HyperGuest</option>
+</select>
+
+{canal === "Directo" && (
+<div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+<select value={referido} onChange={(e) => setReferido(e.target.value)} style={{
+background: T.bg, border: `1px solid ${referidoFalta ? T.red : T.cardBorder}`, color: T.ivory,
+borderRadius: 8, padding: "4px 8px", fontSize: 12,
+}}>
+<option value="">¿Quién refirió?</option>
+{OPCIONES_REFERIDO.map((op) => <option key={op} value={op}>{op}</option>)}
+</select>
+{referido === "Otro (especificar)" && (
+<input value={referidoOtro} onChange={(e) => setReferidoOtro(e.target.value)} placeholder="Nombre de quién refirió"
+style={{ background: T.bg, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "4px 8px", fontSize: 12, width: 160 }} />
+)}
+</div>
+)}
+
+</div>
+</div>
+)}
+
+{CANALES_CON_COLLECT.includes(canal) && (verDetalles || seccion === "pago" || tocoPago || !modalidadCobro || modalidadFalta) && (
 <div style={{ background: T.card, border: `1px solid ${modalidadFalta ? T.red : T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>¿Quién cobró el hospedaje?</div>
 <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 10 }}>Marcado solo según lo que {canal} informó a Areca. Cámbialo si no es correcto.</div>
@@ -904,13 +943,13 @@ color: T.ivory, borderRadius: 10, padding: "10px 12px", cursor: "pointer",
 </div>
 )}
 
-<div style={{ marginBottom: 20 }}>
+{(seccion === "domo" || !domoSel) && <div style={{ marginBottom: 20 }}>
 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Asignar domo</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 8 }}>
 {domos.map((d) => {
 const ocupado = domosOcupados.includes(d);
 return (
-<button key={d} disabled={ocupado} onClick={() => !ocupado && setDomoSel(d)} style={{
+<button key={d} disabled={ocupado} onClick={() => { if (!ocupado) { setDomoSel(d); setSeccion("domo"); } }} style={{
 padding: "10px 0", borderRadius: 8, cursor: ocupado ? "not-allowed" : "pointer",
 border: domoSel === d ? `2px solid ${T.gold}` : `1px solid ${T.cardBorder}`,
 background: ocupado ? "rgba(168,62,50,0.12)" : (domoSel === d ? "rgba(201,162,75,0.15)" : "transparent"),
@@ -923,7 +962,7 @@ opacity: ocupado ? 0.7 : 1,
 );
 })}
 </div>
-</div>
+</div>}
 
 <button onClick={completarCheckIn} disabled={enviando} style={{ width: "100%", background: T.gold, color: "#1C1A20", border: "none", borderRadius: 8, padding: "12px 0", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
 {enviando ? "Guardando..." : "✓ Completar check-in y generar QR"}
