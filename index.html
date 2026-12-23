@@ -983,6 +983,7 @@ const info = porDomo[domoSel] || {};
 const id = info.reserva_id;
 const estado = info.estado;
 const cerradaTodo = domos.every((d2) => (porDomo[d2] || {}).estado === "check_out");
+const compacto = cerradaTodo && !panel;
 const idsFicha = domos.map((d2) => (porDomo[d2] || {}).reserva_id).filter(Boolean);
 useEffect(() => { if (!idsFicha.length) return; fetch(`${API_BASE_URL}/api/cobros-ficha?ids=${idsFicha.join(",")}&t=${Date.now()}`).then((r) => r.json()).then(setCobrosCab).catch(() => {}); }, [idsFicha.join(","), panel, inListo, outListo]);
 const etiquetas = { confirmada: ["Por llegar", T.gold], pendiente: ["Por llegar", T.gold], check_in: ["Alojado", T.green], check_out: ["Check-out hecho", T.ivoryMuted], cancelada: ["Cancelada", "#D98A7D"] };
@@ -1013,10 +1014,13 @@ return (
 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
 <div>
 <div style={{ fontSize: 11, color: T.ivoryMuted, fontFamily: "monospace" }}>{b.referencia || "—"} · Areca {b.codigo}</div>
-<div style={{ fontSize: 21, fontWeight: 800, marginTop: 2 }}>{b.huesped || "Sin nombre"}</div>
+<div style={{ fontSize: 21, fontWeight: 800, marginTop: 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>{b.huesped || "Sin nombre"}
+{compacto && wa && <a href={`https://wa.me/${wa}`} target="_blank" title="WhatsApp" style={{ background: "#25D366", color: "#06240f", borderRadius: 6, padding: "2px 8px", fontSize: 11.5, fontWeight: 700, textDecoration: "none" }}>💬 WhatsApp</a>}
+{compacto && b.email && <a href={`mailto:${b.email}`} title={b.email} style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 6, padding: "2px 8px", fontSize: 11.5, fontWeight: 400, textDecoration: "none" }}>✉️ Correo</a>}</div>
 {docTexto((b.huespedes_lista || [])[0]) && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 1 }}>🪪 {docTexto(b.huespedes_lista[0])}</div>}
+{compacto && (b.huespedes_lista || []).length > 1 && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 1 }}>👥 {b.huespedes_lista.slice(1).map((h) => h.nombre).join(", ")}</div>}
 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
-{panel && <span style={{ fontSize: 13, fontWeight: 700 }}>📅 {fl(b.llegada).replace(/ de \d{4}$| \d{4}$/, "")} – {fl(b.salida)} · {noches} noche{noches === 1 ? "" : "s"}</span>}
+{(panel || compacto) && <span style={{ fontSize: 13, fontWeight: 700 }}>📅 {fl(b.llegada).replace(/ de \d{4}$| \d{4}$/, "")} – {fl(b.salida)} · {noches} noche{noches === 1 ? "" : "s"}{compacto ? ` · ${domos.map((d2) => "Domo " + d2.replace(/^D/, "")).join(", ")} · ${(() => { const n = domos.reduce((a, d2) => a + Number((porDomo[d2] || {}).adultos || 0), 0) || (b.huespedes_lista || []).length; return n ? n + (n === 1 ? " adulto" : " adultos") : "huéspedes sin dato"; })()}` : ""}</span>}
 <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{canalTxt}</span>
 {/* Pagado / por cobrar (23 dic, Dante): con check-out cerrado cuenta como pagado; si no, según el saldo de Areca */}
 {(cerradaTodo || b.total != null) && (() => { const otaCollect = /OTA\s*collect/i.test(String(b.notas_internas || "") + " " + String(b.notas || ""));
@@ -1060,8 +1064,9 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 </div>}
 
 {/* Detalles + Pagos/Nota */}
-<div style={{ display: panel ? "none" : "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
-<div style={caja}>
+<div style={{ display: panel ? "none" : "grid", gridTemplateColumns: compacto ? "minmax(0, 1fr)" : "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
+{/* Reserva cerrada (23 dic, Dante): sin "Detalles de la estancia"; los datos van bajo el nombre */}
+{!compacto && <div style={caja}>
 <div style={titulo}>Detalles de la estancia</div>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px 10px" }}>
 <div><div style={etq}>Check-in</div><div style={val}>{fl(b.llegada)}</div></div>
@@ -1090,9 +1095,9 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 {wa ? <a href={`https://wa.me/${wa}`} target="_blank" style={{ background: "#25D366", color: "#06240f", borderRadius: 8, padding: "6px 10px", fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}>💬 WhatsApp</a> : <span style={{ fontSize: 12, color: T.ivoryMuted }}>Sin teléfono</span>}
 {b.email ? <a href={`mailto:${b.email}`} style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "6px 10px", fontSize: 12.5, textDecoration: "none" }}>✉️ {b.email.length > 28 ? b.email.slice(0, 26) + "…" : b.email}</a> : null}
 </div>
-</div>
+</div>}
 {/* Con Consumos o Check-out abiertos solo quedan los detalles de la estancia (18 dic) */}
-{!panel && <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+{!panel && <div style={{ display: "grid", gap: 12, alignContent: "start", gridTemplateColumns: compacto && window.innerWidth > 640 ? "minmax(0, 1.3fr) minmax(0, 1fr)" : "minmax(0, 1fr)" }}>
 <div style={caja}>
 <div style={titulo}>Pagos</div>
 <CobrosFicha ids={Object.values(porDomo).map((x) => x && x.reserva_id).filter(Boolean)} mon={mon} b={b} clave={String(outListo) + panel} />
