@@ -334,8 +334,10 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
   const adelantoUsd = Number(folio.adelantoPagado) || 0;
   const saldoHospUsd = Math.max(0, round2(hospedajeUsd - adelantoUsd));
   const tv = Number(tcVenta) || 0, tcp = Number(tcCompra) || 0;
-  const todoSoles = tv > 0 ? round2(saldoHospUsd * tv + totalConsumoSoles) : null;
-  const todoDolares = tcp > 0 ? round2(saldoHospUsd + totalConsumoSoles / tcp) : null;
+  // 24 dic (Dante): igual que en el cobro: un adelanto pagado en soles se resta en soles (su monto original)
+  const adEnSoles = folio.adelantoMoneda === "PEN" && Number(folio.adelantoMontoOriginal) > 0 ? Number(folio.adelantoMontoOriginal) : null;
+  const todoSoles = tv > 0 ? round2(Math.max(0, hospedajeUsd * tv - (adEnSoles != null ? adEnSoles : adelantoUsd * tv)) + totalConsumoSoles) : null;
+  const todoDolares = tcp > 0 ? round2(Math.max(0, hospedajeUsd - adelantoUsd) + totalConsumoSoles / tcp) : null;
 
   const [eligiendoPago, setEligiendoPago] = useState(false);
   const [mostrarForm, setMostrarForm] = useState(false);
@@ -1789,8 +1791,10 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
   const saldoHospUsd = Math.max(0, round2((Number(folioCombo.montoAlojamientoUsdTotal) || 0) - (Number(folioCombo.adelantoPagadoTotal) || 0)));
   const consSoles = Number(folioCombo.totalConsumosSolesTotal) || 0;
   const tv = Number(tcVenta) || 0, tcp = Number(tcCompra) || 0;
-  const todoSoles = tv > 0 ? round2(saldoHospUsd * tv + consSoles) : null;
-  const todoDolares = tcp > 0 ? round2(saldoHospUsd + consSoles / tcp) : null;
+  // 24 dic (Dante): mismo cálculo que el cobro, domo por domo (adelanto en soles se resta en soles)
+  const adSolesDe = (d) => (d.adelantoMoneda === "PEN" && Number(d.adelantoMontoOriginal) > 0 ? Number(d.adelantoMontoOriginal) : null);
+  const todoSoles = tv > 0 ? round2(domos.reduce((a, d) => { const ad = adSolesDe(d); return a + Math.max(0, (Number(d.montoAlojamientoUsd) || 0) * tv - (ad != null ? ad : (Number(d.adelantoPagado) || 0) * tv)); }, 0) + consSoles) : null;
+  const todoDolares = tcp > 0 ? round2(domos.reduce((a, d) => { const ad = adSolesDe(d); return a + Math.max(0, (Number(d.montoAlojamientoUsd) || 0) - (Number(d.adelantoPagado) || 0)); }, 0) + consSoles / tcp) : null;
   const opcionesPago = [
     { op: 1, t: "1. En 2 monedas", v: `US$ ${fmt(saldoHospUsd)} + S/ ${fmt(consSoles)}`, ok: true },
     { op: 2, t: "2. Todo en soles", v: todoSoles != null ? `S/ ${fmt(todoSoles)}` : "Falta el tipo de cambio (venta)", ok: todoSoles != null },
@@ -2224,6 +2228,15 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
   // consumo de frigobar desde la pre-cuenta combinada, sin resetear
   // preCuentaVista (onFolioActualizado abajo) — a diferencia del cambio de
   // selección de domos, que si debe mandar de vuelta a revisar la pre-cuenta.
+
+  // 24 dic (Dante): el TC elegido en la pre-cuenta se usa en TODO el cobro (hospedaje, consumo y adelanto)
+  // y se conserva si el folio se recarga, para que los soles no cambien de una pantalla a otra.
+  const tcSelRef = React.useRef(null);
+  function aplicarTcElegido(sel) {
+    if (!sel) return;
+    if (sel.opcion === 2 && sel.tcVenta > 0) { setTipoCambioHospedaje(sel.tcVenta); setTipoCambioAdelanto(sel.tcVenta); }
+    if (sel.opcion === 3 && sel.tcCompra > 0) { setTipoCambioConsumo(sel.tcCompra); setTipoCambioAdelanto(sel.tcCompra); }
+  }
   function cargarFolioCombo(ids) {
     setErrorFolio(null);
     setCargandoFolio(true);
@@ -2239,6 +2252,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
         setTipoCambioHospedaje(tc);
         setTipoCambioConsumo(tc);
         setTipoCambioAdelanto(tc);
+        if (tcSelRef.current) aplicarTcElegido(tcSelRef.current);
         setCargandoFolio(false);
       })
       .catch(() => { setErrorFolio("No se pudo cargar el folio combinado"); setCargandoFolio(false); });
@@ -2278,7 +2292,9 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
     const adMoneda = d.adelantoMoneda === "PEN" && Number(d.adelantoMontoOriginal) > 0 ? "PEN" : "USD";
     const adMonto = adMoneda === "PEN" ? Number(d.adelantoMontoOriginal) : Number(d.adelantoPagado) || 0;
     const reservaHosp = convertir(d.montoAlojamientoUsd, "USD", monedaHospedaje, tcHosp);
-    const adHosp = aplicarAdelantoA === "hospedaje" ? Math.min(convertir(adMonto, adMoneda, monedaHospedaje, tcAdel), reservaHosp) : 0;
+    // 24 dic (Dante): mismo TC que el hospedaje; adelanto en soles a US$ = los dólares que valía al pagarse
+    const adHospBruto = adMoneda === monedaHospedaje ? adMonto : adMoneda === "USD" ? convertir(adMonto, "USD", "PEN", tcHosp) : (Number(d.adelantoPagado) > 0 ? Number(d.adelantoPagado) : convertir(adMonto, "PEN", "USD", tcAdel));
+    const adHosp = aplicarAdelantoA === "hospedaje" ? Math.min(adHospBruto, reservaHosp) : 0;
     const reservaCons = convertir(d.totalConsumosSoles, "PEN", monedaConsumo, tcCons);
     const adCons = aplicarAdelantoA === "consumo" ? Math.min(convertir(adMonto, adMoneda, monedaConsumo, tcAdel), reservaCons) : 0;
     return {
@@ -2300,7 +2316,6 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
   const saldoConsumoSolesTotal = domosConSaldo.reduce((a, d) => a + d.totalConsumosSoles, 0);
 
   const hayAdelantoDistintaMoneda = domosConSaldo.some(d => d.adMonto > 0 && (
-    (aplicarAdelantoA === "hospedaje" && d.adMoneda !== monedaHospedaje) ||
     (aplicarAdelantoA === "consumo" && d.adMoneda !== monedaConsumo)));
   const hayLineaHosp = saldoHospedajeUsdTotal > 0.009;
   const hayLineaCons = saldoConsumoSolesTotal > 0.009;
@@ -2569,8 +2584,9 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
               if (sel && sel.opcion) {
                 setOpcionPago(sel.opcion);
                 if (sel.opcion === 1) { setMonedaHospedaje("USD"); setMonedaConsumo("PEN"); }
-                if (sel.opcion === 2) { setMonedaHospedaje("PEN"); setMonedaConsumo("PEN"); if (sel.tcVenta > 0) setTipoCambioHospedaje(sel.tcVenta); }
-                if (sel.opcion === 3) { setMonedaHospedaje("USD"); setMonedaConsumo("USD"); if (sel.tcCompra > 0) setTipoCambioConsumo(sel.tcCompra); }
+                if (sel.opcion === 2) { setMonedaHospedaje("PEN"); setMonedaConsumo("PEN"); }
+                if (sel.opcion === 3) { setMonedaHospedaje("USD"); setMonedaConsumo("USD"); }
+                tcSelRef.current = sel; aplicarTcElegido(sel);
               }
               setPreCuentaVista(true);
             }}
@@ -2608,7 +2624,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
       </div>}
 
       <div style={{ color: T.ivoryMuted, fontSize: 12, marginBottom: 18 }}>
-        Tipo de cambio referencial de hoy: <strong style={{ color: T.ivory }}>S/ {fmt(tipoCambioRef)}</strong> por US$ 1
+        {opcionPago === 2 && tcHosp > 0 ? <React.Fragment>Tipo de cambio de este cobro (el de la pre-cuenta): <strong style={{ color: T.ivory }}>S/ {fmt(tcHosp)}</strong> por US$ 1</React.Fragment> : opcionPago === 3 && tcCons > 0 ? <React.Fragment>Tipo de cambio de este cobro (el de la pre-cuenta): <strong style={{ color: T.ivory }}>S/ {fmt(tcCons)}</strong> por US$ 1</React.Fragment> : <React.Fragment>Tipo de cambio referencial de hoy: <strong style={{ color: T.ivory }}>S/ {fmt(tipoCambioRef)}</strong> por US$ 1</React.Fragment>}
       </div>
 
       {/* HOSPEDAJE */}
@@ -2631,7 +2647,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
                   </div>
                   {d.adHosp > 0 && (
                     <div style={{ ...fila, color: T.green }}>
-                      <span>&nbsp;&nbsp;− Adelanto <span style={{ color: T.ivoryMuted }}>{d.adMoneda === "USD" ? "US$" : "S/"} {fmt(d.adMonto)}{d.adMoneda !== monedaHospedaje ? (d.adMoneda === "USD" ? ` × ${tcAdel || "?"}` : ` ÷ ${tcAdel || "?"}`) : ""}</span></span>
+                      <span>&nbsp;&nbsp;− Adelanto <span style={{ color: T.ivoryMuted }}>{d.adMoneda === "USD" ? "US$" : "S/"} {fmt(d.adMonto)}{d.adMoneda !== monedaHospedaje ? (d.adMoneda === "USD" ? ` × ${tcHosp || "?"}` : " (valor al pagarse)") : ""}</span></span>
                       <span>− {sim} {fmt(d.adHosp)}</span>
                     </div>
                   )}
@@ -2927,6 +2943,15 @@ function CheckoutPantalla() {
       .catch(() => setCargando(false));
   }, []);
 
+
+  // 24 dic (Dante): el TC elegido en la pre-cuenta se usa en TODO el cobro (hospedaje, consumo y adelanto)
+  // y se conserva si el folio se recarga, para que los soles no cambien de una pantalla a otra.
+  const tcSelRef = React.useRef(null);
+  function aplicarTcElegido(sel) {
+    if (!sel) return;
+    if (sel.opcion === 2 && sel.tcVenta > 0) { setTipoCambioHospedaje(sel.tcVenta); setTipoCambioAdelanto(sel.tcVenta); }
+    if (sel.opcion === 3 && sel.tcCompra > 0) { setTipoCambioConsumo(sel.tcCompra); setTipoCambioAdelanto(sel.tcCompra); }
+  }
   function cargarFolio() {
     if (!reservaSel) return;
     setCargandoFolio(true);
@@ -2947,6 +2972,7 @@ function CheckoutPantalla() {
         setTipoCambioHospedaje(tc);
         setTipoCambioAdelanto(tc);
         setTipoCambioConsumo(tc);
+        if (tcSelRef.current) aplicarTcElegido(tcSelRef.current);
         setCargandoFolio(false);
       })
       .catch(() => { setErrorFolio("No se pudo cargar el folio"); setCargandoFolio(false); });
@@ -2989,11 +3015,15 @@ function CheckoutPantalla() {
   const adelantoUsdEq = adelantoMoneda === "USD" ? adelantoNum : (tipoCambioRef ? adelantoNum / tipoCambioRef : 0);
 
   const reservaHospEnMoneda = convertir(hospedajeUsd, "USD", monedaHospedaje, tcHosp);
-  const adelantoHospEnMonedaBruto = aplicarAdelantoA === "hospedaje" ? convertir(adelantoNum, adelantoMoneda, monedaHospedaje, tcAdel) : 0;
+  // 24 dic (Dante): un solo tipo de cambio. Adelanto en US$ cobrado en soles → con el TC del hospedaje
+  // (el de la pre-cuenta); adelanto en soles cobrado en US$ → los dólares que valía cuando se pagó.
+  const adUsdGuardado = Number(folio?.adelantoPagado) || 0;
+  const adelantoHospEnMonedaBruto = aplicarAdelantoA !== "hospedaje" ? 0 : adelantoMoneda === monedaHospedaje ? adelantoNum
+    : adelantoMoneda === "USD" ? convertir(adelantoNum, "USD", "PEN", tcHosp) : (adUsdGuardado > 0 ? adUsdGuardado : convertir(adelantoNum, "PEN", "USD", tcAdel));
   const adelantoHospEnMoneda = Math.min(adelantoHospEnMonedaBruto, reservaHospEnMoneda);
   const montoCobroHospedaje = Math.max(0, reservaHospEnMoneda - adelantoHospEnMoneda);
   const necesitaTcHosp = monedaHospedaje === "PEN";
-  const necesitaTcAdelHosp = aplicarAdelantoA === "hospedaje" && adelantoNum > 0 && adelantoMoneda !== monedaHospedaje;
+  const necesitaTcAdelHosp = false; // ya no hay TC aparte para el adelanto del hospedaje (24 dic)
 
   const reservaConsEnMoneda = convertir(consumoSoles, "PEN", monedaConsumo, tcCons);
   const adelantoConsEnMonedaBruto = aplicarAdelantoA === "consumo" ? convertir(adelantoNum, adelantoMoneda, monedaConsumo, tcAdel) : 0;
@@ -3363,8 +3393,9 @@ function CheckoutPantalla() {
             if (sel && sel.opcion) {
               setOpcionPago(sel.opcion);
               if (sel.opcion === 1) { setMonedaHospedaje("USD"); setMonedaConsumo("PEN"); }
-              if (sel.opcion === 2) { setMonedaHospedaje("PEN"); setMonedaConsumo("PEN"); if (sel.tcVenta > 0) setTipoCambioHospedaje(sel.tcVenta); }
-              if (sel.opcion === 3) { setMonedaHospedaje("USD"); setMonedaConsumo("USD"); if (sel.tcCompra > 0) setTipoCambioConsumo(sel.tcCompra); }
+              if (sel.opcion === 2) { setMonedaHospedaje("PEN"); setMonedaConsumo("PEN"); }
+              if (sel.opcion === 3) { setMonedaHospedaje("USD"); setMonedaConsumo("USD"); }
+              tcSelRef.current = sel; aplicarTcElegido(sel);
             }
             setPreCuentaVista(true);
           }} />
@@ -3398,7 +3429,7 @@ function CheckoutPantalla() {
             </div>}
 
             <div style={{ color: T.ivoryMuted, fontSize: 11.5, marginBottom: 10 }}>
-              Tipo de cambio referencial de hoy: <strong style={{ color: T.ivory }}>S/ {fmt(tipoCambioRef)}</strong> por US$ 1
+              {opcionPago === 2 && tcHosp > 0 ? <React.Fragment>Tipo de cambio de este cobro (el de la pre-cuenta): <strong style={{ color: T.ivory }}>S/ {fmt(tcHosp)}</strong> por US$ 1</React.Fragment> : opcionPago === 3 && tcCons > 0 ? <React.Fragment>Tipo de cambio de este cobro (el de la pre-cuenta): <strong style={{ color: T.ivory }}>S/ {fmt(tcCons)}</strong> por US$ 1</React.Fragment> : <React.Fragment>Tipo de cambio referencial de hoy: <strong style={{ color: T.ivory }}>S/ {fmt(tipoCambioRef)}</strong> por US$ 1</React.Fragment>}
             </div>
 
             {/* HOSPEDAJE */}

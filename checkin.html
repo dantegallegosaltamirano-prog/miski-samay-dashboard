@@ -25,7 +25,7 @@ const VOLVER_HREF = PARAMS_VOLVER.get("ficha") ? `index.html?ficha=${encodeURICo
 const EMBEBIDO = PARAMS_VOLVER.get("embed") === "1";
 const volverClick = (e) => { if (EMBEBIDO && window.parent !== window) { e.preventDefault(); window.parent.postMessage({ tipo: "miski-volver-ficha" }, "*"); } };
 const VOLVER_TXT = PARAMS_VOLVER.get("ficha") ? "↩️ Volver a la ficha del huésped" : "↩️ Volver al panel";
-const { useState, useMemo } = React;
+const { useState, useMemo, useEffect } = React;
 
 const T = {
 bg: "#0E0D0F", bgElevated: "#17151A", card: "#1C1A20", cardBorder: "#2A2730",
@@ -92,6 +92,16 @@ const esp = { US: "Estados Unidos", GB: "Reino Unido", NL: "Países Bajos", KR: 
 if (esp) return esp;
 try { return paisEnLista(new Intl.DisplayNames(["es"], { type: "region" }).of(String(c).toUpperCase())); } catch (_) { return null; }
 }
+// País de la lista → código ISO de 2 letras (lo que pide Areca) (24 dic)
+let ISO_CACHE = null;
+function isoDePais(p) {
+if (!p) return null;
+if (!ISO_CACHE) { ISO_CACHE = {}; try { const dn = new Intl.DisplayNames(["es"], { type: "region" }); const L = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+for (const a of L) for (const b of L) { const c = a + b; let n; try { n = dn.of(c); } catch (_) { continue; } if (n && n !== c) { const k = paisEnLista(n); if (k && !ISO_CACHE[k]) ISO_CACHE[k] = c; } } } catch (_) {}
+Object.assign(ISO_CACHE, { "Estados Unidos": "US", "Reino Unido": "GB", "Países Bajos": "NL", "Corea del Sur": "KR", "República Checa": "CZ", "República Dominicana": "DO", "Emiratos Árabes Unidos": "AE", "Perú": "PE" }); }
+return ISO_CACHE[p] || null;
+}
+const DOC_A_ARECA = { DNI: "ID_CARD", Pasaporte: "PASSPORT", CE: "OTHER" };
 function acompanantesDeAreca(lista) {
 return (lista || []).slice(1).map((g) => ({ nombreCompleto: [g.firstName, g.lastName].filter(Boolean).join(" ").trim(), tipoDocumento: TIPO_DOC_ARECA[g.documentType] || null, numeroDocumento: g.documentNumber || null, pais: paisDeIso(g.nationality || g.country) }))
 .filter((a) => a.nombreCompleto && !/ \d+$/.test(a.nombreCompleto)); // "Jack Cunningham 2" = espacio vacío de Areca
@@ -280,6 +290,7 @@ if (g.phone) setCelular(g.phone);
 }
 }
 }, [reserva]);
+
 
 // Solo Booking.com reporta impuesto/servicio por separado (10% + 10% de
 // la tarifa base, según pidió Dante 23 set) — Expedia, Airbnb, Lima Tours,
@@ -513,6 +524,7 @@ adelantoMontoOriginal: canal === "Directo" && formaPago !== "hotel" ? (Number(ad
 setEnviando(false);
 if (data.error) { alert("Error al completar el check-in: " + data.error); return; }
 if (data.codigoHuesped) setCodigoHuesped(data.codigoHuesped);
+try { localStorage.removeItem(claveBorrador); } catch (_) {} if (reserva.arecaId) registrarEnAreca().catch(() => {}); // 24 dic: también queda en Areca
 setCompletado(true); if (window.parent !== window) window.parent.postMessage({ tipo: "miski-checkin-ok" }, "*");
 })
 .catch(err => {
@@ -521,6 +533,37 @@ alert("No se pudo conectar con el backend. Intenta de nuevo.");
 });
 }
 
+// Borrador (24 dic, Dante: "lo escribo pero no lo archiva, se borra"): lo escrito queda guardado en este
+// equipo hasta completar el check-in, aunque se cierre la ficha o se cambie de pantalla.
+const claveBorrador = reserva ? "ms_ci_borrador_" + reserva.id : null;
+const [borradorListo, setBorradorListo] = useState(false);
+useEffect(() => { if (!claveBorrador || borradorListo) return; const t = setTimeout(() => { try { const x = JSON.parse(localStorage.getItem(claveBorrador) || "null");
+if (x) { if (x.nombre) setNombre(x.nombre); if (x.tipoDocumento) setTipoDocumento(x.tipoDocumento); if (x.numeroDocumento) setNumeroDocumento(x.numeroDocumento); if (x.pais) setPais(x.pais); if (x.celular) setCelular(x.celular); if (x.correo) setCorreo(x.correo); if (Array.isArray(x.extras) && x.extras.length) setExtras(x.extras); } } catch (_) {} setBorradorListo(true); }, 50); return () => clearTimeout(t); }, [claveBorrador]);
+useEffect(() => { if (!claveBorrador || !borradorListo) return; try { localStorage.setItem(claveBorrador, JSON.stringify({ nombre, tipoDocumento, numeroDocumento, pais, celular, correo, extras, en: Date.now() })); } catch (_) {} }, [borradorListo, nombre, tipoDocumento, numeroDocumento, pais, celular, correo, extras]);
+const [guardandoAreca, setGuardandoAreca] = useState(false);
+const [avisoAreca, setAvisoAreca] = useState(null);
+async function registrarEnAreca() {
+if (!reserva || !reserva.arecaId) { setAvisoAreca({ ok: false, t: "Esta reserva no está enlazada a Areca: los datos quedan guardados aquí y en la app al completar el check-in." }); return; }
+const partes = String(nombre || "").trim().split(/\s+/).filter(Boolean);
+if (partes.length < 2) { setAvisoAreca({ ok: false, t: "Escribe nombre y apellido del huésped." }); return; }
+setGuardandoAreca(true); setAvisoAreca(null);
+const base = "https://miski-samay-backend-production.up.railway.app/api/areca-edicion/" + reserva.arecaId;
+const sinIso = pais && !isoDePais(pais);
+const post = (ruta, body) => fetch(base + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error || "Areca no respondió"); return d; });
+try {
+await post("/huesped", { nombre: partes.slice(0, -1).join(" "), apellido: partes[partes.length - 1], email: correo || undefined, telefono: celular || undefined,
+documentoTipo: DOC_A_ARECA[tipoDocumento] || undefined, documento: numeroDocumento || undefined, nacionalidad: isoDePais(pais) || undefined, pais: isoDePais(pais) || undefined });
+const nuevos = extras.filter((x) => x.nombre.trim());
+if (nuevos.length) {
+const previos = (reserva.arecaHuespedes || []).slice(1).filter((g) => { const n = [g.firstName, g.lastName].filter(Boolean).join(" ").trim(); return n && !/ \d+$/.test(n); })
+.map((g) => ({ id: g.id, nombre: g.firstName, apellido: g.lastName }));
+const lista = [...previos, ...nuevos.map((x) => { const p2 = x.nombre.trim().split(/\s+/); return { nombre: p2.length > 1 ? p2.slice(0, -1).join(" ") : p2[0], apellido: (p2.length > 1 ? p2[p2.length - 1] : partes[partes.length - 1]) + (x.tipo === "nino" ? ` (niño${x.edad ? " " + x.edad + " años" : ""})` : ""), documentoTipo: DOC_A_ARECA[x.tipoDocumento] || undefined, documento: x.numeroDocumento || undefined }; })];
+await post("/acompanantes", { lista });
+}
+setAvisoAreca({ ok: true, t: "✓ Guardado en Areca" + (nuevos.length ? ` (titular y ${nuevos.length} acompañante${nuevos.length === 1 ? "" : "s"})` : "") + ". También queda guardado aquí; en la app se archiva al completar el check-in." + (sinIso ? ` El país "${pais}" no se pudo enviar a Areca: queda solo en la app.` : "") });
+} catch (e) { setAvisoAreca({ ok: false, t: "Areca no aceptó los datos: " + e.message + ". Lo escrito sigue guardado aquí." }); }
+setGuardandoAreca(false);
+}
 const inputStyle = { width: "100%", background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, color: T.ivory, padding: "6px 8px", fontSize: 12.5 };
 const labelMuted = { fontSize: 11, color: T.ivoryMuted };
 
@@ -583,7 +626,7 @@ return (
 
 {!EMBEBIDO && <a href={VOLVER_HREF} style={{ color: T.ivoryMuted, fontSize: 12.5, textDecoration: "none" }}>{VOLVER_TXT}</a>}
 
-<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "12px 0 20px" }}>
+{!EMBEBIDO && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "12px 0 20px" }}>
 <div>
 <div style={{ fontSize: 16, fontWeight: 600 }}>Check-in — reserva {canal} · {reserva.id}</div>
 <div style={{ fontSize: 12.5, color: T.ivoryMuted, marginTop: 2 }}>{reserva.huespedPax} adulto(s) · {reserva.etiquetaFechas}</div>
@@ -591,11 +634,11 @@ return (
 {reserva.estado === "check_in" || reserva.estado === "check_out"
 ? <span style={{ fontSize: 11.5, padding: "4px 10px", borderRadius: 8, background: "rgba(107,143,113,0.15)", color: T.green }}>✓ Check-in ya hecho</span>
 : <span style={{ fontSize: 11.5, padding: "4px 10px", borderRadius: 8, background: "rgba(184,136,115,0.15)", color: T.amber }}>Por confirmar</span>}
-</div>
+</div>}
 
 {(reserva.estado === "check_in" || reserva.estado === "check_out") && (
 <div style={{ background: "rgba(107,143,113,0.12)", border: "1px solid rgba(107,143,113,0.4)", borderRadius: 10, padding: "10px 12px", marginBottom: 14, fontSize: 12.5, color: T.green }}>
-✓ El check-in de esta reserva ya se completó. Solo vuelve a pulsar "Completar check-in" si necesitas corregir datos o tarifas: se guardarán encima de los anteriores.
+✓ Check-in ya hecho. Solo vuelve a completarlo para corregir datos o tarifas (se guarda encima).
 </div>
 )}
 
@@ -662,6 +705,10 @@ return <div style={{ borderTop: `1px solid ${T.cardBorder}`, paddingTop: 10, mar
 </div>)}
 {!deAreca.length && !extras.length && <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 4 }}>Sin acompañantes registrados.</div>}
 </div>; })()}
+<div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+<button type="button" onClick={registrarEnAreca} disabled={guardandoAreca} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "8px 14px", fontWeight: 800, fontSize: 13, cursor: guardandoAreca ? "wait" : "pointer" }}>{guardandoAreca ? "Guardando…" : "💾 Registrar datos en Areca"}</button>
+{avisoAreca ? <span style={{ fontSize: 12, color: avisoAreca.ok ? T.green : T.red }}>{avisoAreca.t}</span> : <span style={{ fontSize: 11.5, color: T.ivoryMuted }}>Lo que escribas queda guardado aunque cierres la ficha.</span>}
+</div>
 {/* TAM oculta (18 dic, Dante): Migraciones no permite consultarla de forma automática (pide captcha), así que no ayuda. */}
 {false && tipoDocumento === "Pasaporte" && (
   <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 13 }}>

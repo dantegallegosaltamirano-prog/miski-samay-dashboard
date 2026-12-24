@@ -896,7 +896,7 @@ return <button key={k} onClick={() => setF({ ...f, pagoTipo: k })} style={{ padd
 // Ficha del huésped al hacer clic en el calendario (estilo ficha de Areca + acciones de la app), 18 dic
 // Resumen de cobros en la ficha (23 dic, Dante). Antes del check-out: lo del check-in (total, pagado, saldo).
 // Después del check-out: exactamente lo que quedó cerrado en el comprobante (boleta/factura), sin recalcular.
-function CobrosFicha({ ids, mon, b, clave }) {
+function CobrosFicha({ ids, mon, b, clave, cobro, sinAlojamiento }) {
 const [d, setD] = useState(null);
 useEffect(() => { if (!ids.length) return; fetch(`${API_BASE_URL}/api/cobros-ficha?ids=${ids.join(",")}&t=${Date.now()}`).then((r) => r.json()).then(setD).catch(() => setD(null)); }, [ids.join(","), clave]);
 const n = (v) => Number(v || 0);
@@ -909,7 +909,8 @@ const sub = { fontSize: 10.5, letterSpacing: 0.5, color: T.gold, fontWeight: 800
 if (!d) return <div style={{ fontSize: 12, color: T.ivoryMuted }}>Cargando pagos…</div>;
 const pagos = d.pagos || [];
 const ci = d.checkin && d.checkin.total > 0.009 ? d.checkin : null;
-const totalAloj = ci ? ci.total : b.total;
+// 24 dic: mismos montos que la cabecera y el dashboard (cobroReserva)
+const totalAloj = cobro ? cobro.total : ci ? ci.total : b.total;
 const consumos = n(d.consumos);
 // Partes de un pago: "Pagado antes" (adelanto) y lo cobrado hoy, con su forma de pago
 const partes = (p, monto) => {
@@ -928,18 +929,18 @@ const consCobradoPen = cons.reduce((a, p) => a + (p.moneda === "USD" ? n(p.monto
 const pendCons = Math.max(0, consumos - consCobradoPen);
 const tot = { USD: 0, PEN: 0 };
 if (cerrado) for (const p of pagos) tot[p.moneda === "PEN" ? "PEN" : "USD"] += n(p.monto_alojamiento) + n(p.monto_consumos) + n(p.monto_propina);
-else tot.USD += ci ? ci.adelanto : n(b.pagado);
-const pagadoAntes = ci ? ci.adelanto : n(b.pagado);
+else tot.USD += cobro ? cobro.adelanto : ci ? ci.adelanto : n(b.pagado);
+const pagadoAntes = cobro ? cobro.adelanto : ci ? ci.adelanto : n(b.pagado);
 const saldoAloj = totalAloj != null ? Math.max(0, n(totalAloj) - pagadoAntes) : null;
 return <div>
 {cerrado && <div style={{ fontSize: 11, color: T.green, fontWeight: 700 }}>✓ Cerrado en el check-out: montos del comprobante emitido</div>}
-<div style={sub}>🛏️ Alojamiento</div>
-{cerrado && aloj.length ? aloj.map((p) => <React.Fragment key={"a" + p.id}>
+{!(sinAlojamiento && !cerrado) && <div style={sub}>🛏️ Alojamiento</div>}
+{sinAlojamiento && !cerrado ? null : cerrado && aloj.length ? aloj.map((p) => <React.Fragment key={"a" + p.id}>
 {fila(comp(p) + domoTxt(p), <b>{sim(p.moneda) + f2(p.monto_alojamiento)}</b>)}
 <div style={{ fontSize: 11, color: T.ivoryMuted, textAlign: "right" }}>{fecha(p.cerrado_en)} · {partes(p, p.monto_alojamiento)}</div>
 </React.Fragment>)
 : <React.Fragment>
-{fila(ci ? "Total de la estadía (check-in)" : "Total de la reserva", <b>{totalAloj != null ? "US$ " + f2(totalAloj) : "—"}</b>)}
+{fila((cobro ? cobro.fuente === "checkin" : ci) ? "Total de la estadía (check-in)" : calCanal(b.canal).k === "booking" ? "Total (Booking + 10 % serv. + 10 % imp.)" : "Total de la reserva", <b>{totalAloj != null ? "US$ " + f2(totalAloj) : "—"}</b>)}
 {fila("Pagado antes del check-out", "US$ " + f2(pagadoAntes))}
 {saldoAloj != null && fila(cerrado ? "Sin cobro de alojamiento en el check-out" : "Saldo a cobrar en el check-out", <b style={{ color: saldoAloj > 0.5 ? "#E0574A" : T.green }}>US$ {f2(saldoAloj)}</b>)}
 </React.Fragment>}
@@ -999,6 +1000,8 @@ const [confAbierta, setConfAbierta] = useState(false);
 // Menú de tres puntos (23 dic, Dante): enviar confirmación y anular reserva
 const [menu3, setMenu3] = useState(false);
 const [abrirEd, setAbrirEd] = useState(null);
+const [verEdicion, setVerEdicion] = useState(false);
+const [verNota, setVerNota] = useState(false);
 const [cobrosCab, setCobrosCab] = useState(null);
 useEffect(() => { const f = (e) => { if (!e.data) return; if (e.data.tipo === "miski-conf-cerrar") setConfAbierta(false); if (e.data.tipo === "miski-conf-enviada") onCambio && onCambio(); }; window.addEventListener("message", f); return () => window.removeEventListener("message", f); }, []);
 useEffect(() => { setOutListo(false); }, [domoSel]);
@@ -1012,6 +1015,9 @@ const cerradaTodo = domos.every((d2) => (porDomo[d2] || {}).estado === "check_ou
 const compacto = cerradaTodo && !panel;
 const idsFicha = domos.map((d2) => (porDomo[d2] || {}).reserva_id).filter(Boolean);
 useEffect(() => { if (!idsFicha.length) return; fetch(`${API_BASE_URL}/api/cobros-ficha?ids=${idsFicha.join(",")}&t=${Date.now()}`).then((r) => r.json()).then(setCobrosCab).catch(() => {}); }, [idsFicha.join(","), panel, inListo, outListo]);
+const cobro = cobroReserva(b, cerradaTodo);
+const nAd = Number(b.adultos) || domos.reduce((a, d2) => a + Number((porDomo[d2] || {}).adultos || 0), 0) || (b.huespedes_lista || []).length, nNi = Number(b.ninos) || 0;
+const personasTxt = nAd ? nAd + (nAd === 1 ? " adulto" : " adultos") + (nNi ? ` · ${nNi} niño${nNi === 1 ? "" : "s"}` : "") : "huéspedes sin dato";
 const etiquetas = { confirmada: ["Por llegar", T.gold], pendiente: ["Por llegar", T.gold], check_in: ["Alojado", T.green], check_out: ["Check-out hecho", T.ivoryMuted], cancelada: ["Cancelada", "#D98A7D"] };
 const [estTxt, estColor] = etiquetas[estado] || (b.cancelada ? etiquetas.cancelada : ["Confirmada", T.gold]);
 const noches = Math.max(1, Math.round((new Date(b.salida + "T12:00:00Z") - new Date(b.llegada + "T12:00:00Z")) / 86400000));
@@ -1020,7 +1026,7 @@ const recomendado = estado === "check_in" ? (saleHoy ? "out" : "cons") : estado 
 const mon = b.moneda || "USD";
 const dinero = (v) => `${mon === "PEN" ? "S/" : "$"}${Number(v || 0).toFixed(2)}`;
 const saldo = b.saldo || 0;
-const estadoPago = b.total == null ? null : (b.pagado || 0) <= 0.009 ? ["SIN PAGO", "#D98A7D"] : saldo > 0.5 ? ["PAGO PARCIAL", T.amber] : ["PAGADO", T.green];
+const estadoPago = { sin_pago: ["SIN PAGO", "#D98A7D"], parcial: ["PAGO PARCIAL · falta " + (cobro.moneda === "PEN" ? "S/ " : "US$ ") + cobro.porCobrar.toFixed(2), T.amber], pagado: ["PAGADO", T.green], ota: ["PAGADO A LA OTA", T.green] }[cobro.estado] || null;
 const tel = String(b.telefono || "").replace(/[^0-9]/g, "");
 const wa = tel ? (tel.length === 9 && tel[0] === "9" ? "51" + tel : tel) : "";
 const fl = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "numeric" });
@@ -1035,29 +1041,23 @@ const acciones = [
 useEffect(() => { const f = (e) => e.key === "Escape" && onCerrar(); window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, []);
 return (
 <div {...fondo} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", display: "grid", placeItems: "center", zIndex: 50, padding: 12 }}>
-<div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(860px, 100%)", maxHeight: "94vh", overflow: "auto", color: T.ivory }}>
+<div onClick={(e) => e.stopPropagation()} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 18, width: "min(980px, 100%)", maxHeight: "94vh", overflow: "auto", color: T.ivory }}>
 {/* Encabezado */}
 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
 <div>
 <div style={{ fontSize: 11, color: T.ivoryMuted, fontFamily: "monospace" }}>{b.referencia || "—"} · Areca {b.codigo}</div>
 <div style={{ fontSize: 21, fontWeight: 800, marginTop: 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>{b.huesped || "Sin nombre"}
-{compacto && wa && <a href={`https://wa.me/${wa}`} target="_blank" title="WhatsApp" style={{ background: "#25D366", color: "#06240f", borderRadius: 6, padding: "2px 8px", fontSize: 11.5, fontWeight: 700, textDecoration: "none" }}>💬 WhatsApp</a>}
-{compacto && b.email && <a href={`mailto:${b.email}`} title={b.email} style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 6, padding: "2px 8px", fontSize: 11.5, fontWeight: 400, textDecoration: "none" }}>✉️ Correo</a>}</div>
+{!panel && wa && <a href={`https://wa.me/${wa}`} target="_blank" title="WhatsApp" style={{ background: "#25D366", color: "#06240f", borderRadius: 6, padding: "2px 8px", fontSize: 11.5, fontWeight: 700, textDecoration: "none" }}>💬 WhatsApp</a>}
+{!panel && b.email && <a href={`mailto:${b.email}`} title={b.email} style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 6, padding: "2px 8px", fontSize: 11.5, fontWeight: 400, textDecoration: "none" }}>✉️ Correo</a>}</div>
 {docTexto((b.huespedes_lista || [])[0]) && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 1 }}>🪪 {docTexto(b.huespedes_lista[0])}</div>}
-{compacto && (b.huespedes_lista || []).length > 1 && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 1 }}>👥 {b.huespedes_lista.slice(1).map((h) => h.nombre).join(", ")}</div>}
+{!panel && (b.huespedes_lista || []).length > 1 && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 1 }}>👥 {b.huespedes_lista.slice(1).map((h) => h.nombre).join(", ")}</div>}
 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
-{(panel || compacto) && <span style={{ fontSize: 13, fontWeight: 700 }}>📅 {fl(b.llegada).replace(/ de \d{4}$| \d{4}$/, "")} – {fl(b.salida)} · {noches} noche{noches === 1 ? "" : "s"}{compacto ? ` · ${domos.map((d2) => "Domo " + d2.replace(/^D/, "")).join(", ")} · ${(() => { const n = domos.reduce((a, d2) => a + Number((porDomo[d2] || {}).adultos || 0), 0) || (b.huespedes_lista || []).length; return n ? n + (n === 1 ? " adulto" : " adultos") : "huéspedes sin dato"; })()}` : ""}</span>}
+<span style={{ fontSize: 13, fontWeight: 700 }}>📅 {fl(b.llegada).replace(/ de \d{4}$| \d{4}$/, "")} – {fl(b.salida)} · {noches} noche{noches === 1 ? "" : "s"}{!panel ? ` · ${domos.map((d2) => "Domo " + d2.replace(/^D/, "")).join(", ")} · ${personasTxt}` : ""}</span>
 <span style={{ background: c.bg, color: c.fg, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{canalTxt}</span>
 {/* Pagado / por cobrar (23 dic, Dante): con check-out cerrado cuenta como pagado; si no, según el saldo de Areca */}
-{(cerradaTodo || b.total != null) && (() => { const otaCollect = /OTA\s*collect/i.test(String(b.notas_internas || "") + " " + String(b.notas || ""));
-// Monto por cobrar: con check-in hecho, lo que se aprobó ahí (total − pagado antes); si no, el saldo de Areca
-// y en Booking se le suma 10 % de servicio + 10 % de impuesto (regla de Dante), salvo que Areca ya los incluya
-const ciCab = cobrosCab && cobrosCab.checkin && cobrosCab.checkin.total > 0.009 ? cobrosCab.checkin : null;
-let porCobrar = saldo;
-if (ciCab) porCobrar = Math.max(0, ciCab.total - ciCab.adelanto);
-else if (/booking/i.test(b.canal || "") && saldo > 0.5) { const pn = (b.total || 0) / noches; const inc = Math.abs(pn / 1.2 * 2 - Math.round(pn / 1.2 * 2)) < 0.001 && Math.abs(pn * 2 - Math.round(pn * 2)) > 0.001; if (!inc) porCobrar = saldo * 1.2; }
-const ok = cerradaTodo || otaCollect || porCobrar <= 0.5; const col = ok ? T.green : "#E0574A";
-return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,143,113,0.18)" : "rgba(224,87,74,0.15)", color: col, borderRadius: 6, padding: "2px 10px", fontWeight: 800, fontSize: 11.5 }}>{ok ? (otaCollect && !cerradaTodo && saldo > 0.5 ? "✓ PAGADO A LA OTA" : "✓ PAGADO") : `POR COBRAR ${dinero(porCobrar)}`}</span>; })()}
+{(cerradaTodo || b.total != null || b.app_cobro) && (() => { const co = cobro;
+const ok = co.porCobrar <= 0.5; const col = ok ? T.green : "#E0574A";
+return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,143,113,0.18)" : "rgba(224,87,74,0.15)", color: col, borderRadius: 6, padding: "2px 10px", fontWeight: 800, fontSize: 11.5 }}>{co.estado === "ota" ? "✓ PAGADO A LA OTA" : ok ? "✓ PAGADO" : `POR COBRAR ${co.moneda === "PEN" ? "S/" : "$"}${co.porCobrar.toFixed(2)}`}</span>; })()}
 {!panel && <React.Fragment>
 <span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>
 {llegaHoy && <span style={{ color: T.gold, fontSize: 12, fontWeight: 700 }}>● Llega hoy</span>}
@@ -1070,8 +1070,9 @@ return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,1
 <button onClick={() => setMenu3((v) => !v)} title="Más opciones" style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, width: 34, height: 32, fontSize: 18, lineHeight: "18px", cursor: "pointer" }}>⋮</button>
 {menu3 && <div style={{ position: "absolute", right: 0, top: 38, zIndex: 30, background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 10, boxShadow: "0 8px 24px rgba(0,0,0,0.5)", minWidth: 200, overflow: "hidden" }}>
 {onNochesAdicionales && !b.cancelada && <button onClick={() => { setMenu3(false); onNochesAdicionales(b, domoSel); }} title="Crea en Areca una reserva directa desde el día de salida, en el mismo domo, para bloquearlo" style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: `1px solid ${T.cardBorder}`, color: T.gold, padding: "10px 14px", fontSize: 13, cursor: "pointer" }}>➕ Noches adicionales (reserva directa)</button>}
+{!cerradaTodo && <button onClick={() => { setMenu3(false); setPanel(""); setVerEdicion((v) => !v); setTimeout(() => { const el = document.getElementById("edicion-areca"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150); }} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: `1px solid ${T.cardBorder}`, color: T.ivory, padding: "10px 14px", fontSize: 13, cursor: "pointer" }}>{verEdicion ? "✖ Ocultar edición" : "✏️ Editar reserva (fechas, huésped, canal, domo, tarifa, pago)"}</button>}
 {id && <button onClick={() => { setMenu3(false); setConfAbierta(Date.now()); }} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", color: T.ivory, padding: "10px 14px", fontSize: 13, cursor: "pointer" }}>✉️ Enviar confirmación</button>}
-{!b.soloApp && !b.cancelada && !cerradaTodo && <button onClick={() => { setMenu3(false); setPanel(""); setAbrirEd({ k: "cancelar", t: Date.now() }); setTimeout(() => { const el = document.getElementById("edicion-areca"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150); }} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderTop: `1px solid ${T.cardBorder}`, color: "#E0574A", padding: "10px 14px", fontSize: 13, cursor: "pointer" }}>🗑️ Anular reserva</button>}
+{!b.soloApp && !b.cancelada && !cerradaTodo && <button onClick={() => { setMenu3(false); setPanel(""); setVerEdicion(true); setAbrirEd({ k: "cancelar", t: Date.now() }); setTimeout(() => { const el = document.getElementById("edicion-areca"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150); }} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderTop: `1px solid ${T.cardBorder}`, color: "#E0574A", padding: "10px 14px", fontSize: 13, cursor: "pointer" }}>🗑️ Anular reserva</button>}
 </div>}
 </div>
 {panel && <button onClick={() => { if ((panel === "out" || panel === "in") && onCambio) onCambio(); setPanel(""); }} style={{ cursor: "pointer" }}>↩️ Volver a la ficha</button>}<button onClick={onCerrar} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 20, cursor: "pointer" }}>✕</button></div>
@@ -1086,77 +1087,79 @@ return <div key={o.areca_id} style={{ display: "flex", alignItems: "center", gap
 {onAbrirOtra && <button onClick={() => onAbrirOtra(o)} style={{ marginLeft: "auto", background: "transparent", border: `1px solid ${T.gold}`, color: T.gold, borderRadius: 6, padding: "2px 8px", fontSize: 11.5, cursor: "pointer" }}>Abrir esa reserva</button>}
 </div>; })}</div>; })()}
 
-{/* Acciones */}
-{id ? (
-
-<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14 }}>
-{acciones.map((x) => <a key={x.k} href={x.href} onClick={(e) => { e.preventDefault(); abrirPanel(x.k); }} style={{ textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "12px 10px", fontWeight: 800, fontSize: 14,
-background: hecho(x.k) ? T.green : panel === x.k ? T.gold : "transparent", color: hecho(x.k) || panel === x.k ? T.bg : T.ivory, border: `1px solid ${hecho(x.k) ? T.green : panel === x.k ? T.gold : T.cardBorder}` }}
-onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.borderColor = T.gold; }} onMouseLeave={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.borderColor = T.cardBorder; }}>{hecho(x.k) ? (x.k === "in" ? "✓ Check-in hecho" : "✓ Check-out hecho") : x.txt}{panel === x.k ? " ▾" : ""}</a>)}
-</div>
-) : <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 12 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min).</div>}
-{domos.length > 1 && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8, fontSize: 12 }}>
+{/* Ficha (24 dic, Dante): resumen por domo con adelanto y canal, Pagos y Confirmación a la izquierda;
+    Check-in, Consumos y Check-out a la derecha, uno debajo del otro. Sin "Detalles de la estancia". */}
+{!id && <div style={{ fontSize: 12.5, color: "#D98A7D", marginTop: 12 }}>Esta reserva aún no está en la app (se sincroniza con Areca cada 30 min).</div>}
+{(() => {
+const selectorDomo = domos.length > 1 && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8, fontSize: 12 }}>
 <span style={{ color: T.ivoryMuted }}>Los botones son para:</span>
 {domos.map((d) => <button key={d} onClick={() => setDomoSel(d)} style={{ background: d === domoSel ? T.gold : "transparent", color: d === domoSel ? T.bg : T.ivory, border: `1px solid ${d === domoSel ? T.gold : T.cardBorder}`, borderRadius: 12, padding: "3px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{d}</button>)}
+</div>;
+const boton = (x, grande) => <a key={x.k} href={x.href} onClick={(e) => { e.preventDefault(); abrirPanel(x.k); }} style={{ display: "block", textAlign: "center", textDecoration: "none", borderRadius: 10, padding: grande ? "16px 10px" : "12px 10px", fontWeight: 800, fontSize: grande ? 16 : 14,
+background: hecho(x.k) ? T.green : panel === x.k ? T.gold : recomendado === x.k ? "rgba(201,162,75,0.14)" : "transparent", color: hecho(x.k) || panel === x.k ? T.bg : T.ivory, border: `${recomendado === x.k && !hecho(x.k) ? 2 : 1}px solid ${hecho(x.k) ? T.green : panel === x.k || recomendado === x.k ? T.gold : T.cardBorder}` }}>
+{hecho(x.k) ? (x.k === "in" ? "✓ Check-in hecho" : x.k === "out" ? "✓ Check-out hecho" : x.txt) : x.txt}{panel === x.k ? " ▾" : ""}</a>;
+if (panel) return id ? <React.Fragment><div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14 }}>{acciones.map((x) => boton(x, false))}</div>{selectorDomo}</React.Fragment> : null;
+const ancho = window.innerWidth > 640;
+// Montos por domo: con check-in, lo del check-in; sin él, lo de Areca con la regla del canal (suman igual que el total)
+const sumApp = domos.reduce((a2, d) => a2 + ((porDomo[d] || {}).app_total != null ? Number(porDomo[d].app_total) : 0), 0);
+const sumAreca = domos.reduce((a2, d) => a2 + ((porDomo[d] || {}).app_total == null ? Number((porDomo[d] || {}).total) || 0 : 0), 0);
+const factor = sumAreca > 0 ? Math.max(0, cobro.total - sumApp) / sumAreca : 0;
+const totalDomo = (d) => { const x = porDomo[d] || {}; if (x.app_total != null) return Number(x.app_total); if (x.total != null && sumAreca > 0) return Number(x.total) * factor; return domos.length === 1 ? cobro.total : null; };
+const adRepetido = domos.length > 1 && domos.every((d) => Number((porDomo[d] || {}).adultos) === Number(b.adultos));
+const th = { textAlign: "left", padding: "8px 10px", fontSize: 11, color: T.ivoryMuted, borderBottom: `1px solid ${T.cardBorder}`, whiteSpace: "nowrap" };
+const td = { padding: "8px 8px", whiteSpace: "nowrap" }, tdr = { ...td, textAlign: "right" };
+const sim = cobro.moneda === "PEN" ? "S/" : "US$";
+return <div style={{ display: "grid", gridTemplateColumns: ancho ? "minmax(0, 1fr) 210px" : "minmax(0, 1fr)", gap: 12, marginTop: 14, alignItems: "start" }}>
+<div style={{ display: "grid", gap: 12, alignContent: "start", order: ancho ? 0 : 1, minWidth: 0 }}>
+{!cerradaTodo && <div style={{ ...caja, padding: 0, overflowX: "auto" }}>
+<table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+<thead><tr>{["Habitación", "Tarifa · canal", "Adultos", "Período", "Noches", "Total", "Adelanto", "Estado"].map((h) => <th key={h} style={["Total", "Adelanto"].includes(h) ? { ...th, textAlign: "right" } : th}>{h}</th>)}</tr></thead>
+<tbody>{domos.map((d) => { const x = porDomo[d] || {}; const ll = x.llegada || b.llegada, sa = x.salida || b.salida;
+const n = Math.max(1, Math.round((new Date(sa + "T12:00:00Z") - new Date(ll + "T12:00:00Z")) / 86400000));
+const et = etiquetas[x.estado]; const tDomo = totalDomo(d);
+return <tr key={d} onClick={() => setDomoSel(d)} style={{ cursor: "pointer", background: d === domoSel && domos.length > 1 ? "rgba(201,162,75,0.08)" : undefined }}>
+<td style={{ ...td, fontWeight: 700 }}>Domo {d.replace(/^D/, "")}</td>
+<td style={td}>{x.tarifa || b.tarifa || "—"}<div style={{ fontSize: 10.5, color: T.ivoryMuted }}>{calCanal(b.canal).n}</div></td>
+<td style={td}>{adRepetido ? "—" : x.adultos != null ? x.adultos : "—"}</td>
+<td style={td}>{fc(ll)} – {fc(sa)}</td>
+<td style={td}>{n}</td>
+<td style={tdr}>{tDomo != null ? `${sim} ${tDomo.toFixed(2)}` : "—"}</td>
+<td style={{ ...tdr, color: T.green }}>{x.app_adelanto > 0.009 ? `− ${sim} ${Number(x.app_adelanto).toFixed(2)}` : "—"}</td>
+<td style={{ ...td, color: et ? et[1] : T.ivoryMuted }}>{et ? et[0] : x.reserva_id ? "—" : "No sincronizada"}</td></tr>; })}
+<tr style={{ background: "rgba(201,162,75,0.08)" }}>
+<td style={{ ...td, fontWeight: 800 }} colSpan={2}>Total reserva</td>
+<td style={{ ...td, fontWeight: 700 }} colSpan={3}>{personasTxt}</td>
+<td style={{ ...tdr, fontWeight: 800 }}>{sim} {cobro.total.toFixed(2)}</td>
+<td style={{ ...tdr, fontWeight: 800, color: T.green }}>{cobro.adelanto > 0.009 ? `− ${sim} ${cobro.adelanto.toFixed(2)}` : "—"}</td>
+<td style={{ ...td, whiteSpace: "normal", fontWeight: 800, color: cobro.porCobrar > 0.5 ? "#E0574A" : T.green }}>{cobro.estado === "ota" ? "Pagado a la OTA" : cobro.porCobrar > 0.5 ? `Saldo ${sim} ${cobro.porCobrar.toFixed(2)}` : "Pagado"}</td></tr>
+</tbody></table>
+{calCanal(b.canal).k === "booking" && cobro.fuente === "areca" && <div style={{ fontSize: 11, color: T.ivoryMuted, padding: "6px 10px" }}>Booking: tarifa de Areca + 10 % servicio + 10 % impuesto.</div>}
 </div>}
-
-{/* Detalles + Pagos/Nota */}
-<div style={{ display: panel ? "none" : "grid", gridTemplateColumns: compacto ? "minmax(0, 1fr)" : "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12, marginTop: 14 }}>
-{/* Reserva cerrada (23 dic, Dante): sin "Detalles de la estancia"; los datos van bajo el nombre */}
-{!compacto && <div style={caja}>
-<div style={titulo}>Detalles de la estancia</div>
-<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px 10px" }}>
-<div><div style={etq}>Check-in</div><div style={val}>{fl(b.llegada)}</div></div>
-<div><div style={etq}>Salida</div><div style={val}>{fl(b.salida)}</div></div>
-<div><div style={etq}>Noches</div><div style={val}>{noches}</div></div>
-<div><div style={etq}>Huéspedes</div><div style={val}>{b.adultos || 0} adulto(s){b.ninos ? ` · ${b.ninos} niño(s)` : ""}</div>
-</div>
-<div><div style={etq}>Tarifa</div><div style={val}>{b.tarifa || "—"}</div></div>
-<div><div style={etq}>Canal</div><div style={val}>{canalTxt}</div></div>
-</div>
-{(b.huespedes_lista || []).length > 1 && <React.Fragment>
-<div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
-<div style={etq}>Acompañantes</div>
-{b.huespedes_lista.slice(1).map((h, i) => <div key={i} style={{ marginTop: 5 }}><div style={{ fontSize: 13, fontWeight: 600 }}>{h.nombre}</div>
-<div style={{ fontSize: 11.5, color: docTexto(h) ? T.ivoryMuted : T.amber }}>{docTexto(h) || "Falta documento y nacionalidad"}</div></div>)}
-</React.Fragment>}
-<div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
-<div style={etq}>Habitaciones</div>
-<div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
-{domos.map((d) => <div key={d} style={{ border: `1px solid ${T.green}`, background: "rgba(107,143,113,0.12)", borderRadius: 8, padding: "6px 10px", fontSize: 12.5 }}>
-<b>Domo {d.replace(/^D/, "")}</b><div style={{ fontSize: 10.5, color: T.ivoryMuted }}>Boutique Domo</div></div>)}
-</div>
-<div style={{ borderTop: `1px solid ${T.cardBorder}`, margin: "12px 0 8px" }} />
-<div style={etq}>Contacto</div>
-<div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-{wa ? <a href={`https://wa.me/${wa}`} target="_blank" style={{ background: "#25D366", color: "#06240f", borderRadius: 8, padding: "6px 10px", fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}>💬 WhatsApp</a> : <span style={{ fontSize: 12, color: T.ivoryMuted }}>Sin teléfono</span>}
-{b.email ? <a href={`mailto:${b.email}`} style={{ border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "6px 10px", fontSize: 12.5, textDecoration: "none" }}>✉️ {b.email.length > 28 ? b.email.slice(0, 26) + "…" : b.email}</a> : null}
-</div>
-</div>}
-{/* Con Consumos o Check-out abiertos solo quedan los detalles de la estancia (18 dic) */}
-{!panel && <div style={{ display: "grid", gap: 12, alignContent: "start", gridTemplateColumns: compacto && window.innerWidth > 640 ? "minmax(0, 1.3fr) minmax(0, 1fr)" : "minmax(0, 1fr)" }}>
 <div style={caja}>
 <div style={titulo}>Pagos</div>
-<CobrosFicha ids={Object.values(porDomo).map((x) => x && x.reserva_id).filter(Boolean)} mon={mon} b={b} clave={String(outListo) + panel} />
+<CobrosFicha ids={Object.values(porDomo).map((x) => x && x.reserva_id).filter(Boolean)} mon={mon} b={b} cobro={cerradaTodo ? null : cobro} sinAlojamiento={!cerradaTodo} clave={String(outListo) + panel} />
 {estadoPago && estado !== "check_out" && <div style={{ marginTop: 8, textAlign: "center", fontSize: 11.5, fontWeight: 800, color: estadoPago[1], border: `1px solid ${estadoPago[1]}`, borderRadius: 8, padding: "4px" }}>{estadoPago[0]}</div>}
 </div>
-<div style={caja}>
-<div style={titulo}>Confirmación</div>
+{/* Confirmación y nota en una línea (24 dic, Dante: "pura carnecita") */}
+<div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12.5 }}>
 {b.confirmacion_enviada_en
-? <div style={{ fontSize: 12.5, color: T.green }}>✓ Enviada el {new Date(b.confirmacion_enviada_en).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{b.confirmacion_medio ? ` por ${b.confirmacion_medio}` : ""}</div>
-: <div style={{ fontSize: 12.5, color: T.amber }}>Pendiente de enviar</div>}
-{id ? <button onClick={() => setConfAbierta(Date.now())} style={{ marginTop: 8, background: b.confirmacion_enviada_en ? "transparent" : T.gold, color: b.confirmacion_enviada_en ? T.gold : T.bg, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{b.confirmacion_enviada_en ? "Reenviar" : "✉️ Enviar confirmación"}</button>
-: <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 6 }}>Disponible cuando la reserva esté en la app.</div>}
+? <span style={{ color: T.green }}>✓ Confirmación enviada el {new Date(b.confirmacion_enviada_en).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short" })}</span>
+: <span style={{ color: T.amber }}>Confirmación pendiente</span>}
+{id && <button onClick={() => setConfAbierta(Date.now())} style={{ background: b.confirmacion_enviada_en ? "transparent" : T.gold, color: b.confirmacion_enviada_en ? T.gold : T.bg, border: `1px solid ${T.gold}`, borderRadius: 6, padding: "2px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{b.confirmacion_enviada_en ? "Reenviar" : "Enviar"}</button>}
+{(b.notas || b.notas_internas) && <button onClick={() => setVerNota((v) => !v)} style={{ marginLeft: "auto", background: "rgba(232,169,72,0.15)", color: T.amber, border: `1px solid ${T.amber}`, borderRadius: 6, padding: "2px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>📝 {verNota ? "Ocultar nota" : "Ver nota"}</button>}
 {confAbierta && <iframe title="Confirmación" src={`reservas.html?confirmar=${id}&t=${confAbierta}`} allowtransparency="true" style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", border: "none", zIndex: 70, background: "transparent", colorScheme: "normal" }} />}
 </div>
-</div>}
-</div>
-
-{!panel && (b.notas || b.notas_internas) && <div style={{ ...caja, marginTop: 12 }}>
+{verNota && (b.notas || b.notas_internas) && <div style={caja}>
 <div style={titulo}>Nota</div>
 {b.notas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", marginBottom: b.notas_internas ? 8 : 0 }}><b>Del huésped:</b> {b.notas}</div>}
 {b.notas_internas && <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap", color: T.ivoryMuted }}>{b.notas_internas}</div>}
 </div>}
+</div>
+{id && <div style={{ display: "grid", gap: 10, alignContent: "start", order: ancho ? 1 : 0, position: ancho ? "sticky" : "static", top: 0 }}>
+{acciones.map((x) => boton(x, true))}
+{selectorDomo}
+</div>}
+</div>; })()}
 
 {panel === "in" && <div id="panel-in"><CheckoutEmbebido tipo="in" id={id} extra={`&ficha=${encodeURIComponent(b.areca_id || "")}&dm=${encodeURIComponent(domoSel || "")}`} onListo={() => { setInListo(true); onCambio && onCambio(); }} /></div>}
 {panel === "cons" && <div id="panel-cons"><ConsumosFicha id={id} dm={domoSel} estado={estado} /></div>}
@@ -1164,29 +1167,11 @@ onMouseEnter={(e) => { if (panel !== x.k && !hecho(x.k)) e.currentTarget.style.b
 ? <CheckoutEmbebido id={id} onListo={() => { setOutListo(true); onCambio && onCambio(); }} />
 : <ResumenCheckout b={b} dm={domoSel} id={id} estado={estado} varios={domos.length > 1} hrefCheckout={null} />}</div>}
 
-{/* Editar o cancelar: se guarda en Areca y la app se actualiza (18 dic) */}
-{/* Con el check-out cerrado en todos los domos, la ficha termina en la nota (23 dic, Dante) */}
-{!cerradaTodo && <React.Fragment>
-{!panel && calCanal(b.canal).k === "directo" && <TarifaDirectaFicha b={b} dm={domoSel} />}
-{!panel && !b.soloApp && <div id="edicion-areca"><EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} abrir={abrirEd} /></div>}
-{!panel && b.soloApp && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 12 }}>Estadía pasada registrada en la app (anterior a Areca o ya fuera de su ventana): no se edita en Areca desde aquí.</div>}
-
-{/* Desglose por habitación (no con Check-in, Consumos o Check-out abiertos) */}
-{!panel && <div style={{ ...caja, marginTop: 12, padding: 0, overflowX: "auto" }}>
-<table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
-<thead><tr>{["Habitación", "Tarifa", "Adultos", "Período", "Noches", "Total", "Estado en la app"].map((h) => <th key={h} style={{ textAlign: "left", padding: "8px 10px", fontSize: 11, color: T.ivoryMuted, borderBottom: `1px solid ${T.cardBorder}` }}>{h}</th>)}</tr></thead>
-<tbody>{domos.map((d) => { const x = porDomo[d] || {}; const ll = x.llegada || b.llegada, sa = x.salida || b.salida;
-const n = Math.max(1, Math.round((new Date(sa + "T12:00:00Z") - new Date(ll + "T12:00:00Z")) / 86400000));
-const et = etiquetas[x.estado];
-return <tr key={d} onClick={() => setDomoSel(d)} style={{ cursor: "pointer", background: d === domoSel && domos.length > 1 ? "rgba(201,162,75,0.08)" : undefined }}>
-<td style={{ padding: "8px 10px", fontWeight: 700 }}>Domo {d.replace(/^D/, "")}</td>
-<td style={{ padding: "8px 10px" }}>{x.tarifa || b.tarifa || "—"}</td>
-<td style={{ padding: "8px 10px" }}>{x.adultos != null ? x.adultos : "—"}</td>
-<td style={{ padding: "8px 10px" }}>{fc(ll)} – {fc(sa)}</td>
-<td style={{ padding: "8px 10px" }}>{n}</td>
-<td style={{ padding: "8px 10px" }}>{x.total != null ? dinero(x.total) : domos.length === 1 && b.total != null ? dinero(b.total) : "—"}</td>
-<td style={{ padding: "8px 10px", color: et ? et[1] : T.ivoryMuted }}>{et ? et[0] : x.reserva_id ? "—" : "No sincronizada"}</td></tr>; })}
-</tbody></table></div>}
+{/* Editar o cancelar (se guarda en Areca): desde el menú ⋮ (24 dic, Dante) */}
+{!cerradaTodo && !panel && verEdicion && <React.Fragment>
+{calCanal(b.canal).k === "directo" && <TarifaDirectaFicha b={b} dm={domoSel} />}
+{!b.soloApp && <div id="edicion-areca"><EdicionAreca b={b} dm={domoSel} libres={libres} onCambio={onCambio} abrir={abrirEd} /></div>}
+{b.soloApp && <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 12 }}>Estadía pasada registrada en la app (anterior a Areca o ya fuera de su ventana): no se edita en Areca desde aquí.</div>}
 </React.Fragment>}
 </div>
 </div>
@@ -1210,7 +1195,7 @@ if (b) setSel({ b, dm });
 }, [datos]);
 const [nueva, setNueva] = useState(null); // { domo, llegada } — nueva reserva (18 dic)
 const [vuelta, setVuelta] = useState(0);
-const recargar = () => { setTimeout(() => setVuelta((v) => v + 1), 4000); setTimeout(() => setVuelta((v) => v + 1), 15000); };
+const recargar = () => { const avisar = () => window.dispatchEvent(new Event("miski-negocio-recargar")); setTimeout(() => { setVuelta((v) => v + 1); avisar(); }, 4000); setTimeout(() => { setVuelta((v) => v + 1); avisar(); }, 15000); };
 const [actualizando, setActualizando] = useState("");
 async function actualizarAreca() {
 setActualizando("…");
@@ -1331,7 +1316,9 @@ return NEGOCIO_CACHE;
 }
 function useNegocio() {
 const [d, setD] = useState(null);
-useEffect(() => { let vivo = true; cargarNegocio().then((x) => vivo && setD(x)); const t = setInterval(() => cargarNegocio(true).then((x) => vivo && setD(x)), 10 * 60000); return () => { vivo = false; clearInterval(t); }; }, []);
+useEffect(() => { let vivo = true; cargarNegocio().then((x) => vivo && setD(x)); const t = setInterval(() => cargarNegocio(true).then((x) => vivo && setD(x)), 5 * 60000);
+const f = () => cargarNegocio(true).then((x) => vivo && setD(x)); window.addEventListener("miski-negocio-recargar", f);
+return () => { vivo = false; clearInterval(t); window.removeEventListener("miski-negocio-recargar", f); }; }, []);
 return d;
 }
 // Montos por reserva según las reglas de cada OTA (Dante 18 dic), en US$
@@ -1343,6 +1330,42 @@ let comOta = m ? Number(m[1].replace(/,/g, "")) : 0; if (b.moneda === "PEN") com
 if (k === "booking") return { bruto: t * 1.2, comision: t * 1.1 * 0.18 };      // Areca = subtotal; huésped paga +10 % +10 %
 if (k === "expedia") return { bruto: t + comOta, comision: comOta };          // Areca = neto al hotel
 return { bruto: t, comision: 0 };
+}
+// UNA sola regla de cobro (24 dic, Dante: "no pueden variar los datos o cálculos"). La usan el
+// dashboard (Por cobrar), la cabecera de la ficha, el cuadro Pagos y el resumen por domo.
+// 1) Check-out cerrado en todos los domos → pagado.  2) OTA collect → pagado a la OTA.
+// 3) Con check-in hecho → total y adelanto aprobados en el check-in (lo mismo que cobra el check-out).
+// 4) Sin check-in → lo de Areca con la regla del canal: Booking +10 % servicio +10 % impuesto
+//    (salvo que Areca ya los traiga), Expedia neto + comisión; menos lo que Areca dice pagado.
+function cobroReserva(b, cerradaYa) {
+const notas = String(b.notas_internas || "") + " " + String(b.notas || "");
+const otaCollect = /OTA\s*collect|collects payment from traveler/i.test(notas);
+const ap = b.app_cobro || null;
+const k = calCanal(b.canal).k;
+const nochesDe = (ll, sa) => Math.max(1, Math.round((new Date(sa + "T12:00:00Z") - new Date(ll + "T12:00:00Z")) / 86400000));
+const red = (v) => Math.abs(v * 2 - Math.round(v * 2)) < 0.011;
+const mC = String(b.notas || "").match(/OTA\s*Commission[^0-9]*([0-9][0-9,]*\.?[0-9]*)/i); const comOta = mC ? Number(mC[1].replace(/,/g, "")) : 0;
+const totB = Number(b.total) || 0;
+// Monto de Areca con la regla del canal, para una parte (un domo o toda la reserva)
+const segunCanal = (t, ll, sa) => { if (!(t > 0)) return 0;
+if (k === "booking") { const pn = t / nochesDe(ll, sa); if (!(red(pn / 1.2) && !red(pn))) t = t * 1.2; }
+if (k === "expedia" && comOta > 0) t += totB > 0 ? comOta * t / totB : 0;
+return t; };
+const doms = b.domos || [];
+const conCi = doms.filter((d) => (b.por_domo || {})[d] && (b.por_domo || {})[d].app_total != null);
+let total = 0, adelanto = 0, fuente;
+if (conCi.length) {
+fuente = "checkin";
+for (const d of doms) { const x = b.por_domo[d] || {};
+if (x.app_total != null) { total += Number(x.app_total) || 0; adelanto += Number(x.app_adelanto) || 0; }
+else total += segunCanal(Number(x.total) || 0, x.llegada || b.llegada, x.salida || b.salida); }
+} else { fuente = "areca"; total = segunCanal(totB, b.llegada, b.salida); adelanto = Number(b.pagado) || 0; }
+total = Math.round(total * 100) / 100; adelanto = Math.round(adelanto * 100) / 100;
+const r = { total, adelanto, moneda: fuente === "checkin" ? "USD" : (b.moneda || "USD"), fuente };
+if (cerradaYa || (ap && ap.cerrada)) return { ...r, porCobrar: 0, estado: "cerrada" };
+r.porCobrar = otaCollect ? 0 : Math.max(0, Math.round((total - adelanto) * 100) / 100);
+r.estado = otaCollect ? "ota" : r.porCobrar <= 0.5 ? "pagado" : adelanto > 0.009 ? "parcial" : "sin_pago";
+return r;
 }
 function nochesEn(ll, sa, ini, fin) { // noches de [ll, sa) dentro de [ini, fin)
 const a = ll > ini ? ll : ini, z = sa < fin ? sa : fin;
@@ -1381,9 +1404,10 @@ const [ota, setOta] = useState(null);
 useEffect(() => { fetch(`${API_BASE_URL}/api/cobros-ota`).then((r) => r.json()).then((x) => setOta((Array.isArray(x) ? x : []).filter((c) => c.estado === "pendiente"))).catch(() => setOta([])); }, []);
 if (!d) return <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 14, fontSize: 12.5, color: T.ivoryMuted }}>Cargando por cobrar…</div>;
 const h = hoyLimaISO(), en7 = calSumar(h, 7);
-const lista = d.reservas.filter((b) => (Number(b.saldo) || 0) > 0.5 && b.salida >= h && b.llegada <= en7 && !/OTA\s*collect|collects payment from traveler/i.test(b.notas || ""))
+// Misma regla que la ficha (cobroReserva): con check-in, total − adelanto del check-in; Booking con +20 %
+const lista = d.reservas.map((b) => ({ ...b, _c: cobroReserva(b) })).filter((b) => b._c.porCobrar > 0.5 && b.salida >= h && b.llegada <= en7)
 .sort((a, b) => a.llegada.localeCompare(b.llegada));
-const aUsd = (b) => (b.moneda === "PEN" ? Number(b.saldo) / d.tc : Number(b.saldo));
+const aUsd = (b) => (b._c.moneda === "PEN" ? b._c.porCobrar / d.tc : b._c.porCobrar);
 const totH = lista.reduce((s, b) => s + aUsd(b), 0);
 const totOta = (ota || []).reduce((s, c) => s + (c.moneda === "PEN" ? Number(c.monto_esperado || 0) / d.tc : Number(c.monto_esperado || 0)), 0);
 const f = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString("es-PE", { day: "numeric", month: "short" });
@@ -1396,7 +1420,7 @@ return (
 </div>
 {lista.slice(0, 6).map((b) => { const enCasa = b.llegada <= h; return <div key={b.areca_id} onClick={() => abrirFicha(b)} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, padding: "5px 0", borderTop: `1px solid ${T.cardBorder}`, cursor: "pointer" }}>
 <span><b>{b.huesped}</b> <span style={{ color: T.ivoryMuted }}>· {(b.domos || []).join(", ")} · {enCasa ? "en casa, sale " + f(b.salida) : "llega " + f(b.llegada)}</span></span>
-<b style={{ color: T.amber, whiteSpace: "nowrap" }}>{b.moneda === "PEN" ? "S/" : "US$"} {Number(b.saldo).toFixed(2)}</b></div>; })}
+<b style={{ color: T.amber, whiteSpace: "nowrap" }}>{b._c.moneda === "PEN" ? "S/" : "US$"} {b._c.porCobrar.toFixed(2)}</b></div>; })}
 {lista.length > 6 && <div style={{ fontSize: 11.5, color: T.ivoryMuted, paddingTop: 4 }}>y {lista.length - 6} más</div>}
 {!lista.length && <div style={{ fontSize: 12.5, color: T.green }}>✓ Nadie en casa ni por llegar esta semana tiene saldo pendiente.</div>}
 </div>
