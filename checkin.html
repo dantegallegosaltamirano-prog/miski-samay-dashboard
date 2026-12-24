@@ -102,6 +102,15 @@ Object.assign(ISO_CACHE, { "Estados Unidos": "US", "Reino Unido": "GB", "Países
 return ISO_CACHE[p] || null;
 }
 const DOC_A_ARECA = { DNI: "ID_CARD", Pasaporte: "PASSPORT", CE: "OTHER" };
+// Espacios vacíos que crea Areca/OTA ("Guest 2 BUMRAH", "Child 1 BUMRAH", "Harry Estroff 2") (24 dic)
+function esEspacioVacio(n) { return / \d+$/.test(String(n || "").trim()) || /^(guest|child|adult|adulto|huesped|huésped|niño|nino)\s*\d+\b/i.test(String(n || "").trim()); }
+// Acompañantes de Areca como filas editables (24 dic, Dante): se completan y se actualizan en Areca sin duplicar
+function filasDeAreca(lista) {
+return (lista || []).slice(1).map((g) => { const n = [g.firstName, g.lastName].filter(Boolean).join(" ").trim(); const vacio = esEspacioVacio(n);
+let edad = ""; if (g.dateOfBirth) { const a = (Date.now() - new Date(g.dateOfBirth + "T12:00:00Z")) / 31557600000; if (a > 0 && a < 120) edad = String(Math.floor(a)); }
+return { id: g.id || null, tipo: /child|niñ|nino|infant/i.test(n) || (edad && Number(edad) < 18) ? "nino" : "adulto", nombre: vacio ? "" : n, enAreca: n, original: { nombre: g.firstName, apellido: g.lastName },
+tipoDocumento: TIPO_DOC_ARECA[g.documentType] || "", numeroDocumento: g.documentNumber || "", pais: paisDeIso(g.nationality || g.country) || "", edad }; });
+}
 function acompanantesDeAreca(lista) {
 return (lista || []).slice(1).map((g) => ({ nombreCompleto: [g.firstName, g.lastName].filter(Boolean).join(" ").trim(), tipoDocumento: TIPO_DOC_ARECA[g.documentType] || null, numeroDocumento: g.documentNumber || null, pais: paisDeIso(g.nationality || g.country) }))
 .filter((a) => a.nombreCompleto && !/ \d+$/.test(a.nombreCompleto)); // "Jack Cunningham 2" = espacio vacío de Areca
@@ -278,6 +287,7 @@ if (m) setAdelantoMetodo((v) => v || m);
 }
 }
 // Datos llenados en la ficha (se guardan en Areca): titular con documento y país
+const filas = filasDeAreca(reserva.arecaHuespedes); if (filas.length) setExtras((xs) => (xs.length ? xs : filas));
 const g = (reserva.arecaHuespedes || [])[0];
 if (g) {
 const nom = [g.firstName, g.lastName].filter(Boolean).join(" ").trim();
@@ -505,7 +515,7 @@ celular: celular,
 correo: correo,
 canalOrigen: canal,
 referidoPor: referidoPorEnviar,
-acompanantes: [...acompanantesDeAreca(reserva.arecaHuespedes), ...extras.filter((x) => x.nombre.trim()).map((x) => ({ nombreCompleto: x.nombre.trim() + (x.tipo === "nino" ? ` (niño${x.edad ? ", " + x.edad + " años" : ""})` : ""), tipoDocumento: x.tipoDocumento || null, numeroDocumento: x.numeroDocumento.trim() || null }))],
+acompanantes: extras.filter((x) => x.nombre.trim()).map((x) => ({ nombreCompleto: x.nombre.trim() + (x.tipo === "nino" && !/\(niño/.test(x.nombre) ? ` (niño${x.edad ? ", " + x.edad + " años" : ""})` : ""), tipoDocumento: x.tipoDocumento || null, numeroDocumento: String(x.numeroDocumento || "").trim() || null, pais: x.pais || null })),
 montoImpuesto: totales.impuesto,
 montoServicio: totales.servicio,
 montoComision: totales.comision,
@@ -554,10 +564,14 @@ try {
 await post("/huesped", { nombre: partes.slice(0, -1).join(" "), apellido: partes[partes.length - 1], email: correo || undefined, telefono: celular || undefined,
 documentoTipo: DOC_A_ARECA[tipoDocumento] || undefined, documento: numeroDocumento || undefined, nacionalidad: isoDePais(pais) || undefined, pais: isoDePais(pais) || undefined });
 const nuevos = extras.filter((x) => x.nombre.trim());
-if (nuevos.length) {
-const previos = (reserva.arecaHuespedes || []).slice(1).filter((g) => { const n = [g.firstName, g.lastName].filter(Boolean).join(" ").trim(); return n && !/ \d+$/.test(n); })
-.map((g) => ({ id: g.id, nombre: g.firstName, apellido: g.lastName }));
-const lista = [...previos, ...nuevos.map((x) => { const p2 = x.nombre.trim().split(/\s+/); return { nombre: p2.length > 1 ? p2.slice(0, -1).join(" ") : p2[0], apellido: (p2.length > 1 ? p2[p2.length - 1] : partes[partes.length - 1]) + (x.tipo === "nino" ? ` (niño${x.edad ? " " + x.edad + " años" : ""})` : ""), documentoTipo: DOC_A_ARECA[x.tipoDocumento] || undefined, documento: x.numeroDocumento || undefined }; })];
+const conCambios = extras.length || (reserva.arecaHuespedes || []).length > 1;
+if (conCambios) {
+// Cada fila actualiza su mismo acompañante en Areca (por id); las vacías quedan como estaban; las quitadas con ✕ se borran
+const lista = extras.filter((x) => x.nombre.trim() || x.id).map((x) => {
+if (!x.nombre.trim()) return { id: x.id, nombre: (x.original && x.original.nombre) || "Acompañante", apellido: (x.original && x.original.apellido) || partes[partes.length - 1] };
+const p2 = x.nombre.trim().replace(/\s*\(niño[^)]*\)/i, "").split(/\s+/);
+return { id: x.id || undefined, nombre: p2.length > 1 ? p2.slice(0, -1).join(" ") : p2[0], apellido: (p2.length > 1 ? p2[p2.length - 1] : partes[partes.length - 1]),
+documentoTipo: DOC_A_ARECA[x.tipoDocumento] || undefined, documento: x.numeroDocumento || undefined, nacionalidad: isoDePais(x.pais) || undefined }; });
 await post("/acompanantes", { lista });
 }
 setAvisoAreca({ ok: true, t: "✓ Guardado en Areca" + (nuevos.length ? ` (titular y ${nuevos.length} acompañante${nuevos.length === 1 ? "" : "s"})` : "") + ". También queda guardado aquí; en la app se archiva al completar el check-in." + (sinIso ? ` El país "${pais}" no se pudo enviar a Areca: queda solo en la app.` : "") });
@@ -694,16 +708,17 @@ return <div style={{ borderTop: `1px solid ${T.cardBorder}`, paddingTop: 10, mar
 <button type="button" onClick={() => setExtras((xs) => [...xs, { tipo: "adulto", nombre: "", tipoDocumento: "", numeroDocumento: "" }])} style={{ background: "transparent", border: `1px solid ${T.gold}`, color: T.gold, borderRadius: 8, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ Adulto</button>
 <button type="button" onClick={() => setExtras((xs) => [...xs, { tipo: "nino", nombre: "", tipoDocumento: "", numeroDocumento: "", edad: "" }])} style={{ background: "transparent", border: `1px solid ${T.gold}`, color: T.gold, borderRadius: 8, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ Niño</button>
 </div></div>
-{deAreca.map((a, i) => <div key={"a" + i} style={{ fontSize: 12, marginTop: 6, color: T.ivory }}>• {a.nombreCompleto}{a.numeroDocumento ? ` · ${a.tipoDocumento || "Doc."} ${a.numeroDocumento}` : <span style={{ color: T.amber }}> · falta documento</span>} <span style={{ color: T.ivoryMuted, fontSize: 11 }}>(desde Areca)</span></div>)}
-{extras.map((x, i) => <div key={"x" + i} style={{ display: "grid", gridTemplateColumns: window.innerWidth > 640 ? (x.tipo === "nino" ? "70px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 60px 28px" : "70px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 28px") : "minmax(0,1fr) minmax(0,1fr)", gap: 6, marginTop: 6, alignItems: "center" }}>
+{false && deAreca.map((a, i) => <div key={"a" + i} style={{ fontSize: 12, marginTop: 6, color: T.ivory }}>• {a.nombreCompleto}{a.numeroDocumento ? ` · ${a.tipoDocumento || "Doc."} ${a.numeroDocumento}` : <span style={{ color: T.amber }}> · falta documento</span>} <span style={{ color: T.ivoryMuted, fontSize: 11 }}>(desde Areca)</span></div>)}
+{extras.map((x, i) => <div key={"x" + i} style={{ display: "grid", gridTemplateColumns: window.innerWidth > 640 ? (x.tipo === "nino" ? "70px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) 60px 28px" : "70px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) 28px") : "minmax(0,1fr) minmax(0,1fr)", gap: 6, marginTop: 6, alignItems: "center" }}>
 <span style={{ fontSize: 11.5, color: T.gold, fontWeight: 700 }}>{x.tipo === "nino" ? "👶 Niño" : "🧑 Adulto"}</span>
-<input style={inputStyle} placeholder="Nombre completo" value={x.nombre} onChange={(e) => fijar(i, "nombre", e.target.value)} />
+<input style={inputStyle} placeholder={x.enAreca && !x.nombre ? `Nombre completo (en Areca: ${x.enAreca})` : "Nombre completo"} value={x.nombre} onChange={(e) => fijar(i, "nombre", e.target.value)} />
 <select style={inputStyle} value={x.tipoDocumento} onChange={(e) => fijar(i, "tipoDocumento", e.target.value)}><option value="">Tipo doc.</option><option value="DNI">DNI</option><option value="Pasaporte">Pasaporte</option><option value="CE">Carné de Extranjería</option></select>
 <input style={inputStyle} placeholder="N.º doc." value={x.numeroDocumento} onChange={(e) => fijar(i, "numeroDocumento", e.target.value)} />
+<select style={inputStyle} value={x.pais || ""} onChange={(e) => fijar(i, "pais", e.target.value)}><option value="">País</option>{PAISES.map((p) => <option key={p} value={p}>{p}</option>)}</select>
 {x.tipo === "nino" && <input style={inputStyle} placeholder="Edad" value={x.edad} onChange={(e) => fijar(i, "edad", e.target.value.replace(/[^0-9]/g, "").slice(0, 2))} />}
 <button type="button" title="Quitar" onClick={() => setExtras((xs) => xs.filter((_, j) => j !== i))} style={{ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 16, cursor: "pointer" }}>✕</button>
 </div>)}
-{!deAreca.length && !extras.length && <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 4 }}>Sin acompañantes registrados.</div>}
+{!extras.length && <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 4 }}>Sin acompañantes registrados.</div>}
 </div>; })()}
 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
 <button type="button" onClick={registrarEnAreca} disabled={guardandoAreca} style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 8, padding: "8px 14px", fontWeight: 800, fontSize: 13, cursor: guardandoAreca ? "wait" : "pointer" }}>{guardandoAreca ? "Guardando…" : "💾 Registrar datos en Areca"}</button>
