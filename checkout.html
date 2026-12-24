@@ -1864,17 +1864,21 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Domos incluidos ({domos.length})</div>
       {domos.map((d) => (
         <div key={d.reservaId} style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 14, marginBottom: 10 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-            <span>{d.domoCodigo || "?"} — {d.nombreCompleto || "Por confirmar"}</span>
-            {/* Cuenta única (23 dic): canal, fechas y si ya está pagado */}
-            <span style={{ fontSize: 12, fontWeight: 700 }}>{d.canalOrigen || "Directo"}{d.fechaLlegada ? ` · ${String(d.fechaLlegada).slice(8, 10)}/${String(d.fechaLlegada).slice(5, 7)}–${String(d.fechaSalida || "").slice(8, 10)}/${String(d.fechaSalida || "").slice(5, 7)}` : ""} · {d.modalidadCobro === "ota" || (d.adelantoPagado >= d.montoAlojamientoUsd - 0.5 && d.montoAlojamientoUsd > 0) ? <span style={{ color: T.green }}>✓ PAGADO</span> : <span style={{ color: "#E0574A" }}>POR COBRAR</span>}</span>
+          {/* 24 dic (Dante): nombre del domo a la izquierda y monto a la derecha; debajo, canal/fechas/estado; todos los montos a la derecha */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+            <span style={{ fontSize: 14, fontWeight: 700 }}>{d.domoCodigo || "?"} — {d.nombreCompleto || "Por confirmar"}</span>
+            <span style={{ fontSize: 15, fontWeight: 800, whiteSpace: "nowrap" }}>US$ {fmt(d.modalidadCobro === "ota" ? d.montoAlojamientoOtaUsd : d.montoAlojamientoUsd)}</span>
           </div>
-          <div style={{ fontSize: 12.5, color: T.ivoryMuted, marginBottom: 6 }}>
-            {d.modalidadCobro === "ota"
-              ? <span style={{ color: T.green }}>Hospedaje: pagado a {d.canalOrigen || "la OTA"} (US$ {fmt(d.montoAlojamientoOtaUsd)}, queda en Cobros pendientes de OTA)</span>
-              : <span>Hospedaje: US$ {fmt(d.montoAlojamientoUsd)}</span>}
-            {d.adelantoPagado > 0 && <span> · Adelanto ya pagado: US$ {fmt(d.adelantoPagado)}</span>}
+          <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 3 }}>
+            Hospedaje · {d.canalOrigen || "Directo"}{d.fechaLlegada ? ` · ${String(d.fechaLlegada).slice(8, 10)}/${String(d.fechaLlegada).slice(5, 7)}–${String(d.fechaSalida || "").slice(8, 10)}/${String(d.fechaSalida || "").slice(5, 7)}` : ""} · {d.modalidadCobro === "ota" || (d.adelantoPagado >= d.montoAlojamientoUsd - 0.5 && d.montoAlojamientoUsd > 0) ? <span style={{ color: T.green, fontWeight: 700 }}>✓ PAGADO</span> : <span style={{ color: "#E0574A", fontWeight: 700 }}>POR COBRAR</span>}
+            {d.modalidadCobro === "ota" && <span style={{ color: T.green }}> · pagado a {d.canalOrigen || "la OTA"}, queda en Cobros pendientes de OTA</span>}
           </div>
+          {d.adelantoPagado > 0 && (
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: T.green, marginTop: 4 }}>
+              <span>Adelanto ya pagado</span><span style={{ whiteSpace: "nowrap" }}>− US$ {fmt(d.adelantoPagado)}</span>
+            </div>
+          )}
+          <div style={{ height: 6 }} />
           {d.detalleConsumos.length > 0 && (
             <div style={{ fontSize: 11.5, color: T.ivoryMuted }}>
               {d.detalleConsumos.map((c) => (
@@ -1900,7 +1904,7 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
                   </span>
                 </div>
               ))}
-              <div style={{ marginTop: 4, fontWeight: 600 }}>Consumo: S/ {fmt(d.totalConsumosSoles)}</div>
+              <div style={{ marginTop: 4, fontWeight: 600, display: "flex", justifyContent: "space-between" }}><span>Consumo</span><span>S/ {fmt(d.totalConsumosSoles)}</span></div>
             </div>
           )}
         </div>
