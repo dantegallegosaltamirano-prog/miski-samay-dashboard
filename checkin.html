@@ -157,6 +157,8 @@ referidoPor: data.referido_por || null, // elegido en la ficha del Dashboard (18
 // Huéspedes de Areca (18 dic): lo que se llenó en la ficha del calendario
 arecaHuespedes: Array.isArray(data.areca_huespedes) ? data.areca_huespedes : [],
 arecaId: data.areca_id || null,
+arecaTotalReserva: data.areca_total_reserva != null ? Number(data.areca_total_reserva) : null, arecaPagadoReserva: data.areca_pagado_reserva != null ? Number(data.areca_pagado_reserva) : null,
+arecaDomosReserva: data.areca_domos_reserva || null, adelantoReservaAreca: data.adelanto_reserva_areca != null ? Number(data.adelanto_reserva_areca) : null, adelantoEsteDomo: data.adelanto_este_domo != null ? Number(data.adelanto_este_domo) : null,
 });
 setCargando(false);
 })
@@ -292,6 +294,11 @@ const m = /yape/.test(txt) ? "yape" : /transfer|bcp|interbank|bbva|banco/.test(t
 if (m) setAdelantoMetodo((v) => v || m);
 }).catch(() => {});
 }
+}
+// Adelanto de la reserva según Areca (24 dic, Dante): es de TODA la reserva; va en el primer domo y los demás quedan en 0
+if (reserva.adelantoReservaAreca != null && reserva.canal === "Directo") {
+const ad = Number(reserva.adelantoEsteDomo) || 0;
+setFormaPago(ad > 0.009 ? "adelanto" : "hotel"); setAdelantoPagado(ad > 0.009 ? ad.toFixed(2) : ""); setAdelantoMonedaCI("USD");
 }
 // Datos llenados en la ficha (se guardan en Areca): titular con documento y país
 const filas = filasDeAreca(reserva.arecaHuespedes); if (filas.length) setExtras((xs) => (xs.length ? xs : filas));
@@ -499,7 +506,7 @@ if (formaPago !== "hotel") {
 const ad = Number(adelantoPagado) || 0;
 if (!(ad > 0)) { setFormaPagoFalta(true); alert("Escribe el monto del adelanto (US$)."); return; }
 if (formaPago === "adelanto" && adelantoMonedaCI === "USD" && ad >= totales.totalUsd - 0.009) { setFormaPagoFalta(true); alert("El adelanto cubre todo: marca \"Pagó el 100%\"."); return; }
-if (!adelantoMetodo) { setFormaPagoFalta(true); alert("Indica el medio con que pagó (transferencia, Yape, tarjeta/link web o efectivo)."); return; }
+if (!adelantoMetodo && reserva.adelantoReservaAreca == null) { setFormaPagoFalta(true); alert("Indica el medio con que pagó (transferencia, Yape, tarjeta/link web o efectivo)."); return; }
 }
 }
 setFormaPagoFalta(false);
@@ -804,7 +811,13 @@ return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border:
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
 <div style={{ fontSize: 13, fontWeight: 600 }}>Tarifa de alojamiento (US$)</div>
-{canal !== "Booking.com" && canal !== "Expedia" && Number(reserva.arecaPagado) > 0.009 && (reserva.arecaMoneda || "USD") === "USD" && <div style={{ flexBasis: "100%", fontSize: 12, color: T.green, background: "rgba(107,143,113,0.12)", border: `1px solid ${T.green}`, borderRadius: 8, padding: "6px 10px" }}>✓ Adelanto registrado en Areca para toda la reserva: <b>US$ {Number(reserva.arecaPagado).toFixed(2)}</b>. Se descuenta una sola vez al cobrar (en el primer domo), aunque lo escribas en varios domos.</div>}
+{reserva.adelantoReservaAreca != null && (() => { const doms = String(reserva.arecaDomosReserva || reserva.domo || "").split(",").filter(Boolean); const tot = reserva.arecaTotalReserva, ad = reserva.adelantoReservaAreca;
+const primero = doms[0] || reserva.domo;
+return <div style={{ flexBasis: "100%", fontSize: 12.5, background: "rgba(107,143,113,0.12)", border: `1px solid ${T.green}`, borderRadius: 8, padding: "8px 12px" }}>
+<div style={{ fontWeight: 700, color: T.green, marginBottom: 4 }}>💵 Pago de toda la reserva{doms.length > 1 ? ` (${doms.join(", ")})` : ""} según Areca</div>
+<div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>{tot != null && <span>Total <b>US$ {tot.toFixed(2)}</b></span>}<span style={{ color: T.green }}>Adelanto ya pagado <b>− US$ {ad.toFixed(2)}</b></span>{tot != null && <span>Saldo <b style={{ color: tot - ad > 0.5 ? T.red : T.green }}>US$ {Math.max(0, tot - ad).toFixed(2)}</b></span>}</div>
+<div style={{ fontSize: 11.5, color: T.ivoryMuted, marginTop: 4 }}>✓ El adelanto ya está considerado: se descuenta una sola vez en el check-out{doms.length > 1 ? ` (en ${primero})` : ""}. No lo registres otra vez.{doms.length > 1 && reserva.domo !== primero ? ` En este domo (${reserva.domo}) el adelanto queda en 0.` : ""}</div>
+</div>; })()}
 {avisoTotalAreca && <div style={{ flexBasis: "100%", fontSize: 12, color: T.amber, background: "rgba(184,136,115,0.12)", border: `1px solid ${T.amber}`, borderRadius: 8, padding: "6px 10px" }}>⚠ Areca tiene un total de US$ {avisoTotalAreca.areca.toFixed(2)}, pero Expedia depositará US$ {avisoTotalAreca.neto.toFixed(2)}. Se usa lo de Expedia (neto + comisión). Corrige el precio en Areca.</div>}
 
 </div>
