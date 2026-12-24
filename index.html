@@ -393,7 +393,7 @@ setOcupado(true); setMsg(null);
 try {
 const r = await fetch(`${API_BASE_URL}/api/areca-edicion/${b.areca_id}/${ruta}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
 const d = await r.json();
-if (d.ok) { setMsg({ ok: true, t: okTxt }); if (d.reserva) setViva({ ...viva, ...d.reserva }); setCot(null); onCambio && onCambio(); }
+if (d.ok) { setMsg(d.aviso ? { ok: false, t: "⚠ " + d.aviso } : { ok: true, t: okTxt }); if (d.reserva) setViva({ ...viva, ...d.reserva }); setCot(null); onCambio && onCambio(); }
 else setMsg({ ok: false, t: d.error || "No se pudo guardar" });
 } catch (_) { setMsg({ ok: false, t: "No se pudo conectar con el servidor" }); }
 setOcupado(false);
@@ -1237,6 +1237,7 @@ async function confirmarMover() {
 setMover({ ...mover, enviando: true, error: null });
 try { const r = await fetch(`${API_BASE_URL}/api/areca-edicion/${mover.b.areca_id}/mover`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ de: mover.de, a: mover.a }) });
 const d = await r.json(); if (d.error) throw new Error(d.error);
+if (d.aviso) { setMover({ ...mover, enviando: false, error: "Domo cambiado, pero " + d.aviso }); recargar(); return; }
 setMover({ ...mover, enviando: false, hecho: true }); recargar(); setTimeout(() => setMover(null), 2500); }
 catch (e) { setMover({ ...mover, enviando: false, error: e.message || "Areca no aceptó el cambio" }); }
 }
