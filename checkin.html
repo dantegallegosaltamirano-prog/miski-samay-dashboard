@@ -567,7 +567,8 @@ if (partes.length < 2) { setAvisoAreca({ ok: false, t: "Escribe nombre y apellid
 setGuardandoAreca(true); setAvisoAreca(null);
 const base = "https://miski-samay-backend-production.up.railway.app/api/areca-edicion/" + reserva.arecaId;
 const sinIso = pais && !isoDePais(pais);
-const post = (ruta, body) => fetch(base + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error || "Areca no respondió"); return d; });
+const post = (ruta, body) => fetch(base + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error || "Areca no respondió"); if (d.aviso) avisos.push(d.aviso); return d; });
+const avisos = [];
 try {
 await post("/huesped", { nombre: partes.slice(0, -1).join(" "), apellido: partes[partes.length - 1], email: correo || undefined, telefono: celular || undefined,
 documentoTipo: DOC_A_ARECA[tipoDocumento] || undefined, documento: numeroDocumento || undefined, nacionalidad: isoDePais(pais) || undefined, pais: isoDePais(pais) || undefined });
@@ -582,7 +583,7 @@ return { id: x.id || undefined, nombre: p2.length > 1 ? p2.slice(0, -1).join(" "
 documentoTipo: DOC_A_ARECA[x.tipoDocumento] || undefined, documento: x.numeroDocumento || undefined, nacionalidad: isoDePais(x.pais) || undefined }; });
 await post("/acompanantes", { lista });
 }
-setAvisoAreca({ ok: true, t: "✓ Guardado en Areca" + (nuevos.length ? ` (titular y ${nuevos.length} acompañante${nuevos.length === 1 ? "" : "s"})` : "") + ". También queda guardado aquí; en la app se archiva al completar el check-in." + (sinIso ? ` El país "${pais}" no se pudo enviar a Areca: queda solo en la app.` : "") });
+setAvisoAreca({ ok: true, t: "✓ Guardado en Areca" + (nuevos.length ? ` (titular y ${nuevos.length} acompañante${nuevos.length === 1 ? "" : "s"})` : "") + ". También queda guardado aquí; en la app se archiva al completar el check-in." + (sinIso ? ` El país "${pais}" no se pudo enviar a Areca: queda solo en la app.` : "") + (avisos.length ? " ⚠ " + avisos[avisos.length - 1] : "") });
 } catch (e) { setAvisoAreca({ ok: false, t: "Areca no aceptó los datos: " + e.message + ". Lo escrito sigue guardado aquí." }); }
 setGuardandoAreca(false);
 }
