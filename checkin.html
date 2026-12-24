@@ -599,6 +599,17 @@ setAvisoAreca({ ok: true, t: "✓ Guardado en Areca" + (nuevos.length ? ` (titul
 } catch (e) { setAvisoAreca({ ok: false, t: "Areca no aceptó los datos: " + e.message + ". Lo escrito sigue guardado aquí." }); }
 setGuardandoAreca(false);
 }
+// Línea del adelanto en la tabla de tarifas (24 dic, Dante): en la 1.ª noche del domo que lo lleva; en los demás domos, dónde está
+const filaAdelanto = (() => {
+if (!reserva || canal === "Booking.com" || canal === "Expedia") return null;
+if (reserva.adelantoReservaAreca != null) {
+const doms = String(reserva.arecaDomosReserva || "").split(",").filter(Boolean); const aqui = Number(reserva.adelantoEsteDomo) || 0;
+if (aqui > 0.009) return { monto: aqui, texto: "− Adelanto ya pagado" + (doms.length > 1 ? " (de toda la reserva)" : ""), nota: doms.length > 1 ? `vale para ${doms.join(", ")}` : "según Areca" };
+return { monto: 0, texto: `Adelanto US$ ${fmt(reserva.adelantoReservaAreca)}: ya aplicado en ${doms[0] || "el primer domo"}`, nota: "aquí no se descuenta" };
+}
+const ad = (formaPago === "adelanto" || formaPago === "total") && adelantoMonedaCI !== "PEN" ? Number(adelantoPagado) || 0 : 0;
+return ad > 0.009 ? { monto: ad, texto: "− Adelanto ya pagado", nota: "registrado en este check-in" } : null;
+})();
 const inputStyle = { width: "100%", background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, color: T.ivory, padding: "6px 8px", fontSize: 12.5 };
 const labelMuted = { fontSize: 11, color: T.ivoryMuted };
 
@@ -868,7 +879,8 @@ return <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 1
 </thead>
 <tbody>
 {noches.map((n, i) => (
-<tr key={n.fecha} style={{ borderTop: `1px solid ${T.cardBorder}` }}>
+<React.Fragment key={n.fecha}>
+<tr style={{ borderTop: `1px solid ${T.cardBorder}` }}>
 <td style={{ padding: "6px 6px 6px 0" }}>
 {diaCorto(n.fecha)}<br />
 <span style={{ fontSize: 10.5, color: esFinDeSemana(n.fecha) ? T.gold : T.ivoryMuted }}>{esFinDeSemana(n.fecha) ? "fin de semana" : "regular"}</span>
@@ -880,6 +892,11 @@ return <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 1
 <td style={{ padding: 6 }}><input style={inputStyle} placeholder="—" value={n.comision} onChange={(e) => actualizarNoche(i, "comision", e.target.value)} /></td>
 <td style={{ padding: "6px 0 6px 6px", textAlign: "right", fontWeight: 600, color: T.green }}>US$ {fmt(netoNoche(n))}</td>
 </tr>
+{i === 0 && filaAdelanto && <tr style={{ background: "rgba(107,143,113,0.10)" }}>
+<td colSpan={2 + (mostrarImpuesto ? 1 : 0) + (mostrarImpuestoServicio ? 1 : 0)} style={{ padding: "6px 6px 6px 4px", color: T.green, fontWeight: 700, fontSize: 12 }}>{filaAdelanto.texto}</td>
+<td style={{ padding: 6, textAlign: "right", fontWeight: 800, color: T.green }}>{filaAdelanto.monto > 0.009 ? `− US$ ${fmt(filaAdelanto.monto)}` : "—"}</td>
+<td colSpan={2} style={{ padding: 6, fontSize: 11, color: T.ivoryMuted }}>{filaAdelanto.nota}</td></tr>}
+</React.Fragment>
 ))}
 <tr style={{ borderTop: `1px solid ${T.ivoryMuted}` }}>
 <td style={{ padding: "8px 6px 0 0", fontWeight: 600 }}>Total estadía</td>
@@ -890,6 +907,10 @@ return <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 1
 <td style={{ padding: "8px 6px 0", color: T.ivoryMuted }}>US$ {fmt(totales.comision)}</td>
 <td style={{ padding: "8px 0 0 6px", textAlign: "right", fontWeight: 600, fontSize: 15, color: T.green }}>US$ {fmt(totales.netoHotel)}</td>
 </tr>
+{filaAdelanto && filaAdelanto.monto > 0.009 && <tr>
+<td colSpan={2 + (mostrarImpuesto ? 1 : 0) + (mostrarImpuestoServicio ? 1 : 0)} style={{ padding: "6px 6px 0 0", fontWeight: 700 }}>Saldo a cobrar en el check-out</td>
+<td style={{ padding: "6px 6px 0", textAlign: "right", fontWeight: 800, fontSize: 15, color: T.red }}>US$ {fmt(Math.max(0, totales.totalUsd - filaAdelanto.monto))}</td>
+<td colSpan={2} style={{ padding: "6px 0 0 6px", fontSize: 11, color: T.ivoryMuted }}>el comprobante sale por el total; el adelanto se descuenta</td></tr>}
 </tbody>
 </table>
 {esBookingCollect && (
