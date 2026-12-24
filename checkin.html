@@ -570,10 +570,15 @@ const sinIso = pais && !isoDePais(pais);
 const post = (ruta, body) => fetch(base + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error || "Areca no respondió"); if (d.aviso) avisos.push(d.aviso); return d; });
 const avisos = [];
 try {
-await post("/huesped", { nombre: partes.slice(0, -1).join(" "), apellido: partes[partes.length - 1], email: correo || undefined, telefono: celular || undefined,
+const g0 = (reserva.arecaHuespedes || [])[0] || {};
+const titularIgual = [g0.firstName, g0.lastName].filter(Boolean).join(" ").trim() === String(nombre || "").trim() && (g0.documentNumber || "") === String(numeroDocumento || "") && (TIPO_DOC_ARECA[g0.documentType] || "") === (tipoDocumento || "")
+  && String(g0.nationality || g0.country || "").toUpperCase() === String(isoDePais(pais) || "") && (!correo || g0.email === correo) && (!celular || g0.phone === celular);
+if (!titularIgual) await post("/huesped", { nombre: partes.slice(0, -1).join(" "), apellido: partes[partes.length - 1], email: correo || undefined, telefono: celular || undefined,
 documentoTipo: DOC_A_ARECA[tipoDocumento] || undefined, documento: numeroDocumento || undefined, nacionalidad: isoDePais(pais) || undefined, pais: isoDePais(pais) || undefined });
 const nuevos = extras.filter((x) => x.nombre.trim());
-const conCambios = extras.length || (reserva.arecaHuespedes || []).length > 1;
+// Solo se mandan los acompañantes si algo cambió (24 dic: no tocar Areca sin necesidad)
+const clave = (xs) => JSON.stringify(xs.map((x) => [x.id || null, x.nombre.trim(), x.tipoDocumento || "", String(x.numeroDocumento || "").trim(), x.pais || ""]));
+const conCambios = clave(extras) !== clave(filasDeAreca(reserva.arecaHuespedes));
 if (conCambios) {
 // Cada fila actualiza su mismo acompañante en Areca (por id); las vacías quedan como estaban; las quitadas con ✕ se borran
 const lista = extras.filter((x) => x.nombre.trim() || x.id).map((x) => {
