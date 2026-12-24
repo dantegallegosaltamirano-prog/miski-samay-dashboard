@@ -243,7 +243,14 @@ const collectHotel = /Payment\s*Collect\s*:\s*(Hotel|Property)/i.test(notasA);
 // Sin "OTA collect" en las notas y Areca dice SIN PAGO → Hotel collect (Dante 18 dic).
 const sinPagoAreca = reserva.arecaTotal != null && (Number(reserva.arecaPagado) || 0) <= 0.009;
 if (reserva.canal !== "Directo") { if (collectOta) setModalidadCobro((v) => v || "ota"); else if (collectHotel || sinPagoAreca) setModalidadCobro((v) => v || "hotel"); }
-const totalUsd = totalRef && monedaRef === "USD" ? Number(totalRef) : 0;
+let totalUsd = totalRef && monedaRef === "USD" ? Number(totalRef) : 0;
+// 24 dic (Dante, caso Manpreet): si la OTA ya cobró, lo que Areca marca como PAGADO es lo que la OTA deposita
+// (el neto). Si el total de Areca no coincide con eso (reservas importadas de Aloha con tarifa de lista),
+// se usa el pagado como neto y se avisa que Areca está mal.
+const pagadoOta = Number(reserva.arecaPagado) || 0;
+if (reserva.canal === "Expedia" && collectOta && pagadoOta > 0.009 && totalUsd > 0 && Math.abs(pagadoOta - totalUsd) > 0.5) {
+setAvisoTotalAreca({ areca: totalUsd, neto: pagadoOta }); totalUsd = pagadoOta;
+} else setAvisoTotalAreca(null);
 // Booking.com: la tabla suma servicio 10 % (y en hotel collect impuesto 10 %) sobre la base, así que la base se saca del total.
 // Booking (18 dic, Dante): Areca trae el SUBTOTAL (tarifa ya con Genius, ej. 289); esa es la base.
 // La tabla le suma 10 % servicio + 10 % impuesto → a cobrar 173.40/noche (346.80).
@@ -356,6 +363,7 @@ const domosOcupados = React.useMemo(() => ocupacionHoy.filter((d) => String(d.re
 const [tocoPago, setTocoPago] = useState(false);
 // Botones bajo la tarifa (23 dic, Dante): Asignar domo / Canal / Registrar pago
 const [seccion, setSeccion] = useState("");
+const [avisoTotalAreca, setAvisoTotalAreca] = useState(null);
 const [extras, setExtras] = useState([]); // acompañantes agregados a mano // si se mostró por estar vacío, sigue visible al elegir
 const [adelantoMetodo, setAdelantoMetodo] = useState("");
 const [adelantoFecha, setAdelantoFecha] = useState("");
@@ -790,6 +798,7 @@ return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border:
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
 <div style={{ fontSize: 13, fontWeight: 600 }}>Tarifa de alojamiento (US$)</div>
+{avisoTotalAreca && <div style={{ flexBasis: "100%", fontSize: 12, color: T.amber, background: "rgba(184,136,115,0.12)", border: `1px solid ${T.amber}`, borderRadius: 8, padding: "6px 10px" }}>⚠ Areca tiene un total de US$ {avisoTotalAreca.areca.toFixed(2)}, pero Expedia depositará US$ {avisoTotalAreca.neto.toFixed(2)}. Se usa lo de Expedia (neto + comisión). Corrige el precio en Areca.</div>}
 
 </div>
 

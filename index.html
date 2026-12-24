@@ -1328,7 +1328,7 @@ let t = Number(b.total) || 0; if (b.moneda === "PEN") t = t / tc;
 const m = String(b.notas || "").match(/OTA\s*Commission[^0-9]*([0-9][0-9,]*\.?[0-9]*)/i);
 let comOta = m ? Number(m[1].replace(/,/g, "")) : 0; if (b.moneda === "PEN") comOta = comOta / tc;
 if (k === "booking") return { bruto: t * 1.2, comision: t * 1.1 * 0.18 };      // Areca = subtotal; huésped paga +10 % +10 %
-if (k === "expedia") return { bruto: t + comOta, comision: comOta };          // Areca = neto al hotel
+if (k === "expedia") { const pag = Number(b.pagado) || 0; if (b.moneda !== "PEN" && pag > 0.009 && Math.abs(pag - t) > 0.5 && /OTA\s*collect|collects payment from traveler|Cobrado por OTA/i.test(String(b.notas || "") + " " + String(b.notas_internas || ""))) t = pag; return { bruto: t + comOta, comision: comOta }; } // Areca = neto al hotel
 return { bruto: t, comision: 0 };
 }
 // UNA sola regla de cobro (24 dic, Dante: "no pueden variar los datos o cálculos"). La usan el
@@ -1339,13 +1339,15 @@ return { bruto: t, comision: 0 };
 //    (salvo que Areca ya los traiga), Expedia neto + comisión; menos lo que Areca dice pagado.
 function cobroReserva(b, cerradaYa) {
 const notas = String(b.notas_internas || "") + " " + String(b.notas || "");
-const otaCollect = /OTA\s*collect|collects payment from traveler/i.test(notas);
+const otaCollect = /OTA\s*collect|collects payment from traveler|Cobrado por OTA/i.test(notas);
 const ap = b.app_cobro || null;
 const k = calCanal(b.canal).k;
 const nochesDe = (ll, sa) => Math.max(1, Math.round((new Date(sa + "T12:00:00Z") - new Date(ll + "T12:00:00Z")) / 86400000));
 const red = (v) => Math.abs(v * 2 - Math.round(v * 2)) < 0.011;
 const mC = String(b.notas || "").match(/OTA\s*Commission[^0-9]*([0-9][0-9,]*\.?[0-9]*)/i); const comOta = mC ? Number(mC[1].replace(/,/g, "")) : 0;
-const totB = Number(b.total) || 0;
+let totB = Number(b.total) || 0;
+// Expedia ya cobrada: el neto real es lo que Areca marca como pagado (24 dic, caso Manpreet: Areca 590 por la importación de Aloha)
+if (k === "expedia" && otaCollect && Number(b.pagado) > 0.009 && Math.abs(Number(b.pagado) - totB) > 0.5) totB = Number(b.pagado);
 // Monto de Areca con la regla del canal, para una parte (un domo o toda la reserva)
 const segunCanal = (t, ll, sa) => { if (!(t > 0)) return 0;
 if (k === "booking") { const pn = t / nochesDe(ll, sa); if (!(red(pn / 1.2) && !red(pn))) t = t * 1.2; }
