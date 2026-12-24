@@ -1124,7 +1124,8 @@ return <tr key={d} onClick={() => setDomoSel(d)} style={{ cursor: "pointer", bac
 <td style={td}>{fc(ll)} – {fc(sa)}</td>
 <td style={td}>{n}</td>
 <td style={tdr}>{tDomo != null ? `${sim} ${tDomo.toFixed(2)}` : "—"}</td>
-<td style={{ ...tdr, color: T.green }}>{x.app_adelanto > 0.009 ? `− ${sim} ${Number(x.app_adelanto).toFixed(2)}` : "—"}</td>
+{(() => { const adA = adelantoDeAreca(b); const v = adA != null ? (d === [...domos].sort()[0] ? adA : 0) : Number(x.app_adelanto) || 0;
+return <td style={{ ...tdr, color: T.green }}>{v > 0.009 ? `− ${sim} ${v.toFixed(2)}` : "—"}</td>; })()}
 <td style={{ ...td, color: et ? et[1] : T.ivoryMuted }}>{et ? et[0] : x.reserva_id ? "—" : "No sincronizada"}</td></tr>; })}
 <tr style={{ background: "rgba(201,162,75,0.08)" }}>
 <td style={{ ...td, fontWeight: 800 }} colSpan={2}>Total reserva</td>
@@ -1338,6 +1339,12 @@ return { bruto: t, comision: 0 };
 // 3) Con check-in hecho → total y adelanto aprobados en el check-in (lo mismo que cobra el check-out).
 // 4) Sin check-in → lo de Areca con la regla del canal: Booking +10 % servicio +10 % impuesto
 //    (salvo que Areca ya los traiga), Expedia neto + comisión; menos lo que Areca dice pagado.
+function adelantoDeAreca(b) {
+const notas = String(b.notas_internas || "") + " " + String(b.notas || "");
+if (!(Number(b.pagado) > 0.009) || String(b.moneda || "USD").toUpperCase() !== "USD") return null;
+if (/OTA\s*collect|collects payment from traveler|Cobrado por OTA|Payment\s*Collect\s*:\s*OTA/i.test(notas)) return null;
+return Number(b.pagado);
+}
 function cobroReserva(b, cerradaYa) {
 const notas = String(b.notas_internas || "") + " " + String(b.notas || "");
 const otaCollect = /OTA\s*collect|collects payment from traveler|Cobrado por OTA/i.test(notas);
@@ -1363,6 +1370,8 @@ for (const d of doms) { const x = b.por_domo[d] || {};
 if (x.app_total != null) { total += Number(x.app_total) || 0; adelanto += Number(x.app_adelanto) || 0; }
 else total += segunCanal(Number(x.total) || 0, x.llegada || b.llegada, x.salida || b.salida); }
 } else { fuente = "areca"; total = segunCanal(totB, b.llegada, b.salida); adelanto = Number(b.pagado) || 0; }
+// 24 dic (Dante, caso Harry): el adelanto es de la reserva y lo manda Areca (no se suma lo escrito en cada domo)
+if (fuente === "checkin" && adelantoDeAreca(b) != null) adelanto = adelantoDeAreca(b);
 total = Math.round(total * 100) / 100; adelanto = Math.round(adelanto * 100) / 100;
 const r = { total, adelanto, moneda: fuente === "checkin" ? "USD" : (b.moneda || "USD"), fuente };
 if (cerradaYa || (ap && ap.cerrada)) return { ...r, porCobrar: 0, estado: "cerrada" };

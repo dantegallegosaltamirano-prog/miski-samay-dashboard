@@ -804,6 +804,7 @@ return <div style={{ marginTop: 8, background: "rgba(107,143,113,0.12)", border:
 <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
 <div style={{ fontSize: 13, fontWeight: 600 }}>Tarifa de alojamiento (US$)</div>
+{canal !== "Booking.com" && canal !== "Expedia" && Number(reserva.arecaPagado) > 0.009 && (reserva.arecaMoneda || "USD") === "USD" && <div style={{ flexBasis: "100%", fontSize: 12, color: T.green, background: "rgba(107,143,113,0.12)", border: `1px solid ${T.green}`, borderRadius: 8, padding: "6px 10px" }}>✓ Adelanto registrado en Areca para toda la reserva: <b>US$ {Number(reserva.arecaPagado).toFixed(2)}</b>. Se descuenta una sola vez al cobrar (en el primer domo), aunque lo escribas en varios domos.</div>}
 {avisoTotalAreca && <div style={{ flexBasis: "100%", fontSize: 12, color: T.amber, background: "rgba(184,136,115,0.12)", border: `1px solid ${T.amber}`, borderRadius: 8, padding: "6px 10px" }}>⚠ Areca tiene un total de US$ {avisoTotalAreca.areca.toFixed(2)}, pero Expedia depositará US$ {avisoTotalAreca.neto.toFixed(2)}. Se usa lo de Expedia (neto + comisión). Corrige el precio en Areca.</div>}
 
 </div>
