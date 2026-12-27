@@ -2862,6 +2862,8 @@ function CheckoutPantalla() {
   const puedeEmitir = !!(sesion && (sesion.puede_emitir_comprobantes || sesion.es_administrador));
   const [modo, setModo] = useState(corregirIdParam ? "corregir" : "checkout"); // "checkout" | "corregir"
   const [modoCombo, setModoCombo] = useState(false); // false = un domo (de siempre) | true = varios domos juntos en un solo comprobante
+  const [marcaVarios, setMarcaVarios] = useState(null);
+  const [verVarios, setVerVarios] = useState(false);
   const [cuentaUnica, setCuentaUnica] = useState(null); // ids de las reservas del mismo huésped que se cobran juntas
   const [huespedes, setHuespedes] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -3323,7 +3325,10 @@ function CheckoutPantalla() {
         )}
 
         {modoCombo && (!idBloqueado || cuentaUnica) ? (
+          <React.Fragment>
+          {idBloqueado && cuentaUnica && <button onClick={() => { setModoCombo(false); setCuentaUnica(null); }} style={{ background: "transparent", border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, cursor: "pointer", marginBottom: 12 }}>↩ Cobrar solo este domo</button>}
           <CheckoutCombinado huespedes={huespedes} cargandoHuespedes={cargando} puedeEmitir={puedeEmitir} staffId={sesion?.id || null} idsIniciales={cuentaUnica} porReserva={!!cuentaUnica} />
+          </React.Fragment>
         ) : (
         <React.Fragment>
 
@@ -3376,14 +3381,30 @@ function CheckoutPantalla() {
           </div>
         )}
 
-        {/* Cuenta única (23 dic, Dante): mismo huésped con otra reserva abierta (ej. Booking + días extra directos) */}
+        {/* Cuenta única (23 dic / 27 dic, Dante): cobrar varios domos en una sola cuenta desde la ficha.
+            Se sugieren los del mismo huésped (nombre igual o parecido) y se puede marcar cualquier otro domo en casa. */}
         {reservaSel && !modoCombo && (() => {
-          const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-          const otras = huespedes.filter((h) => h.reserva_id !== reservaSel.reserva_id && norm(h.nombre_completo) && norm(h.nombre_completo) === norm(reservaSel.nombre_completo));
+          const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
+          const yo = norm(reservaSel.nombre_completo), misPal = yo.split(" ").filter((w) => w.length > 2);
+          const parecido = (n) => { const o = norm(n); if (!o || !yo) return false; if (o === yo || o.includes(yo) || yo.includes(o)) return true; const pal = o.split(" ").filter((w) => w.length > 2); return pal.filter((w) => misPal.includes(w)).length >= 2; };
+          const otras = huespedes.filter((h) => h.reserva_id !== reservaSel.reserva_id);
           if (!otras.length) return null;
+          const sugeridas = otras.filter((h) => parecido(h.nombre_completo));
+          const marcadas = marcaVarios || sugeridas.map((h) => h.reserva_id);
+          const abierto = verVarios || sugeridas.length > 0;
           return <div style={{ background: "rgba(201,162,75,0.12)", border: `1px solid ${T.gold}`, borderRadius: 10, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
-            <b>¿Es el mismo huésped?</b> Hay {otras.length === 1 ? "otra reserva abierta" : otras.length + " reservas abiertas más"} con el mismo nombre ({otras.map((h) => h.codigo + " · " + h.nombre_completo).join(", ")}). Si es la misma persona, cobra todo junto en una sola cuenta: cada reserva saca su propio comprobante. Si no, sigue con el cobro normal.
-            <div><button onClick={() => { setCuentaUnica([reservaSel.reserva_id, ...otras.map((h) => h.reserva_id)]); setModoCombo(true); }} style={{ marginTop: 8, background: T.gold, color: "#1C1A20", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>🧾 Cobrar todo en una sola cuenta</button></div>
+            {!abierto ? <button onClick={() => setVerVarios(true)} style={{ background: "transparent", border: "none", color: T.gold, fontWeight: 800, fontSize: 13, cursor: "pointer", padding: 0 }}>🧾 Cobrar varios domos en una sola cuenta ▾</button> : <React.Fragment>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>🧾 Cobrar varios domos en una sola cuenta</div>
+            <div style={{ color: T.ivoryMuted, marginBottom: 6 }}>{sugeridas.length ? "Marqué los que parecen del mismo huésped; revisa y marca o desmarca:" : "Marca los domos que se cobran junto con este:"}</div>
+            <div style={{ display: "grid", gap: 4 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", opacity: 0.85 }}><input type="checkbox" checked disabled /> <b>{reservaSel.codigo}</b> — {reservaSel.nombre_completo} (este)</label>
+              {otras.map((h) => <label key={h.reserva_id} style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
+                <input type="checkbox" checked={marcadas.includes(h.reserva_id)} onChange={(ev) => setMarcaVarios(ev.target.checked ? [...marcadas, h.reserva_id] : marcadas.filter((x) => x !== h.reserva_id))} />
+                <b>{h.codigo}</b> — {h.nombre_completo || "Por confirmar"}{parecido(h.nombre_completo) ? <span style={{ color: T.gold }}> · mismo huésped?</span> : null}</label>)}
+            </div>
+            <button disabled={!marcadas.length} onClick={() => { setCuentaUnica([reservaSel.reserva_id, ...marcadas]); setModoCombo(true); }} style={{ marginTop: 8, background: marcadas.length ? T.gold : T.cardBorder, color: "#1C1A20", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: marcadas.length ? "pointer" : "default" }}>🧾 Cobrar {marcadas.length + 1} domos juntos</button>
+            <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 4 }}>Una sola pre-cuenta y un solo cobro; sale un comprobante por cada reserva o canal.</div>
+            </React.Fragment>}
           </div>;
         })()}
 
