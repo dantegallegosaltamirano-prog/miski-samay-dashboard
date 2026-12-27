@@ -2028,6 +2028,14 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
               <td style={tdr}>{fmt(d.totalConsumosSoles)}</td></tr>)}
               <tr><td style={{ ...td, fontWeight: 700 }} colSpan={2}>Totales</td><td style={{ ...tdr, fontWeight: 700 }}>{fmt(folioCombo.montoAlojamientoUsdTotal)}</td><td style={{ ...tdr, fontWeight: 700 }}>{folioCombo.adelantoPagadoTotal > 0 ? "− " + fmt(folioCombo.adelantoPagadoTotal) : "—"}</td><td style={{ ...tdr, fontWeight: 700 }}>{fmt(consSoles)}</td></tr>
             </tbody></table>
+          {/* Detalle de consumos por domo en la impresión (27 dic, Dante) */}
+          {domos.some((d) => (d.detalleConsumos || []).length) && <React.Fragment>
+            <div style={{ fontSize: 13, fontWeight: 800, marginTop: 14 }}>Detalle de consumos</div>
+            {domos.filter((d) => (d.detalleConsumos || []).length).map((d) => <table key={"c" + d.reservaId} style={{ width: "100%", borderCollapse: "collapse", marginTop: 6 }}>
+              <thead><tr><th style={{ ...td, textAlign: "left" }} colSpan={2}>{d.domoCodigo} — {d.nombreCompleto}</th><th style={tdr}>Cant.</th><th style={tdr}>P. unit. S/</th><th style={tdr}>Subtotal S/</th></tr></thead>
+              <tbody>{d.detalleConsumos.map((c, i) => <tr key={c.id || i}><td style={td}>{c.creado_en ? new Date(c.creado_en).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit" }) : ""}</td><td style={td}>{c.descripcion}</td><td style={tdr}>{c.cantidad}</td><td style={tdr}>{c.precio_unitario != null ? fmt(c.precio_unitario) : ""}</td><td style={tdr}>{fmt(c.subtotal)}</td></tr>)}
+                <tr><td style={{ ...td, fontWeight: 700 }} colSpan={4}>Total consumos {d.domoCodigo}</td><td style={{ ...tdr, fontWeight: 700 }}>{fmt(d.totalConsumosSoles)}</td></tr></tbody></table>)}
+          </React.Fragment>}
           <div style={{ fontSize: 13, fontWeight: 800, marginTop: 14 }}>Total a cobrar</div>
           <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 4 }}><tbody>
             {opcionesPago.filter((o) => o.ok).map((o) => <tr key={o.op}><td style={td}>{o.t}</td><td style={{ ...tdr, fontWeight: 700 }}>{o.v}</td></tr>)}
