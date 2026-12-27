@@ -254,6 +254,26 @@ function BotonModalidadCobro({ reservaId, canal, actual, onCambio }) {
 }
 
 // Tipos de cambio de la pre-cuenta guardados por reserva (19 dic, Dante): no se pierden al salir, volver o imprimir.
+// Consumo en partes (27 dic, Dante): "4 x Pizza mediana" guardado con cantidad 1 → cantidad 4, detalle y P.U.
+function partesConsumo(c) {
+const sub = Number(c.subtotal) || 0; const cant0 = Number(c.cantidad) || 1;
+const m = cant0 === 1 ? String(c.descripcion || "").match(/^\s*(\d+)\s*[x×]\s+(.+)$/i) : null;
+const cant = m ? Number(m[1]) : cant0; const det = m ? m[2].trim() : String(c.descripcion || "");
+const pu0 = c.precio_unitario != null ? Number(c.precio_unitario) : c.precioUnitario != null ? Number(c.precioUnitario) : null;
+const pu = m || pu0 == null ? (cant ? sub / cant : sub) : pu0;
+return { cant, det, pu, sub };
+}
+async function editarCantidadConsumo(reservaId, c, onListo) {
+const p = partesConsumo(c);
+const v = window.prompt(`Nueva cantidad de "${p.det}" (P.U. S/ ${p.pu.toFixed(2)}):`, String(p.cant));
+if (v == null) return;
+const n = parseInt(v, 10); if (!(n >= 1)) { window.alert("Escribe una cantidad válida (1 o más)."); return; }
+if (n === p.cant) return;
+try { const r = await fetch(`${API_BASE_URL}/api/reservas/${reservaId}/consumos/${c.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cantidad: n }) });
+const d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error || "No se pudo editar");
+onListo && onListo(); } catch (e) { window.alert(e.message); }
+}
+const btnEditar = { background: "none", border: "none", color: "#C9A24B", cursor: "pointer", fontSize: 13, padding: "0 2px" };
 function tcGuardado(clave) { try { return JSON.parse(localStorage.getItem("ms_tc_precuenta_" + clave) || "null"); } catch (_) { return null; } }
 function guardarTc(clave, venta, compra) { try { localStorage.setItem("ms_tc_precuenta_" + clave, JSON.stringify({ venta, compra, en: Date.now() })); } catch (_) {} }
 // Cargo adicional de alojamiento (19 dic, Dante): cama adicional, domo adicional u otro,
@@ -464,7 +484,7 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
             {detalle.map((it, i) => (
               <div key={it.id ?? i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, padding: "4px 0" }}>
                 <span>
-                  {it.categoria === "frigobar" ? `${it.cantidad}x ` : ""}{it.descripcion}{it.categoria === "frigobar" ? " (frigobar)" : ""}
+                  {(() => { const pc = partesConsumo(it); return `${pc.cant} x ${pc.det}` + (pc.cant > 1 ? ` (S/ ${fmt(pc.pu)} c/u)` : ""); })()}{it.categoria === "frigobar" ? " (frigobar)" : ""}
                   {it.creadoEn && (
                     <span style={{ display: "block", fontSize: 10.5, color: T.ivoryMuted }}>
                       {new Date(it.creadoEn).toLocaleDateString("es-PE")}
@@ -473,6 +493,7 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
                 </span>
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span>S/ {fmt(it.subtotal)}</span>
+                  {it.id != null && <button className="no-imprimir" title="Cambiar la cantidad" onClick={() => editarCantidadConsumo(reservaSel.reserva_id, it, onFolioActualizado)} style={btnEditar}>✏️</button>}
                   {it.id != null && (
                     <button
                       className="no-imprimir"
@@ -1893,9 +1914,10 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
             <div style={{ fontSize: 11.5, color: T.ivoryMuted }}>
               {d.detalleConsumos.map((c) => (
                 <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "3px 0" }}>
-                  <span>· {c.descripcion} x{c.cantidad}</span>
+                  <span>· {(() => { const pc = partesConsumo(c); return `${pc.cant} x ${pc.det}` + (pc.cant > 1 ? ` (S/ ${fmt(pc.pu)} c/u)` : ""); })()}</span>
                   <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span>S/ {fmt(c.subtotal)}</span>
+                    {c.id != null && <button className="no-imprimir" title="Cambiar la cantidad" onClick={() => editarCantidadConsumo(d.reservaId, c, onFolioActualizado)} style={btnEditar}>✏️</button>}
                     {c.id != null && (
                       <button
                         onClick={() => eliminarConsumo(d.reservaId, c)}
@@ -2033,7 +2055,7 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
             <div style={{ fontSize: 13, fontWeight: 800, marginTop: 14 }}>Detalle de consumos</div>
             {domos.filter((d) => (d.detalleConsumos || []).length).map((d) => <table key={"c" + d.reservaId} style={{ width: "100%", borderCollapse: "collapse", marginTop: 6 }}>
               <thead><tr><th style={{ ...td, textAlign: "left" }} colSpan={2}>{d.domoCodigo} — {d.nombreCompleto}</th><th style={tdr}>Cant.</th><th style={tdr}>P. unit. S/</th><th style={tdr}>Subtotal S/</th></tr></thead>
-              <tbody>{d.detalleConsumos.map((c, i) => <tr key={c.id || i}><td style={td}>{c.creado_en ? new Date(c.creado_en).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit" }) : ""}</td><td style={td}>{c.descripcion}</td><td style={tdr}>{c.cantidad}</td><td style={tdr}>{c.precio_unitario != null ? fmt(c.precio_unitario) : ""}</td><td style={tdr}>{fmt(c.subtotal)}</td></tr>)}
+              <tbody>{d.detalleConsumos.map((c, i) => <tr key={c.id || i}><td style={td}>{c.creado_en ? new Date(c.creado_en).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit" }) : ""}</td>{(() => { const pc = partesConsumo(c); return <React.Fragment><td style={td}>{pc.det}</td><td style={tdr}>{pc.cant}</td><td style={tdr}>{fmt(pc.pu)}</td><td style={tdr}>{fmt(pc.sub)}</td></React.Fragment>; })()}</tr>)}
                 <tr><td style={{ ...td, fontWeight: 700 }} colSpan={4}>Total consumos {d.domoCodigo}</td><td style={{ ...tdr, fontWeight: 700 }}>{fmt(d.totalConsumosSoles)}</td></tr></tbody></table>)}
           </React.Fragment>}
           <div style={{ fontSize: 13, fontWeight: 800, marginTop: 14 }}>Total a cobrar</div>

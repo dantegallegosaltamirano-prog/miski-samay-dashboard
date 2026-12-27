@@ -562,6 +562,15 @@ setTimeout(() => buscador.current && buscador.current.focus(), 50);
 } catch (e) { setMsg({ ok: false, t: e.message || "No se pudo guardar" }); }
 setOcupado(false);
 }
+// Editar la cantidad (27 dic, Dante)
+const partesC = (c) => { const sub = Number(c.subtotal) || 0, c0 = Number(c.cantidad) || 1; const m = c0 === 1 ? String(c.descripcion || "").match(/^\s*(\d+)\s*[x×]\s+(.+)$/i) : null;
+const cant = m ? Number(m[1]) : c0; return { cant, det: m ? m[2].trim() : String(c.descripcion || ""), pu: m || c.precio_unitario == null ? sub / (cant || 1) : Number(c.precio_unitario) }; };
+async function editar(c) {
+const p = partesC(c); const v = prompt(`Nueva cantidad de "${p.det}" (P.U. S/ ${p.pu.toFixed(2)}):`, String(p.cant)); if (v == null) return;
+const n = parseInt(v, 10); if (!(n >= 1)) { alert("Escribe una cantidad válida (1 o más)."); return; } if (n === p.cant) return;
+const r = await fetch(`${API_BASE_URL}/api/reservas/${id}/consumos/${c.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cantidad: n }) }).catch(() => null);
+const d = r ? await r.json().catch(() => ({})) : { error: "Sin conexión" }; if (!r || !r.ok || d.error) alert(d.error || "No se pudo editar"); cargar();
+}
 async function quitar(c) {
 if (!confirm(`¿Quitar "${c.descripcion}"?`)) return;
 await fetch(`${API_BASE_URL}/api/reservas/${id}/consumos/${c.id}`, { method: "DELETE" }).catch(() => {});
@@ -621,9 +630,9 @@ style={{ background: T.gold, color: T.bg, border: "none", borderRadius: 8, paddi
 : lista.length ? <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, marginTop: 10 }}>
 <thead><tr>{["Fecha", "Consumo", "Categoría", "Importe", ""].map((h, k) => <th key={k} style={{ textAlign: k === 3 ? "right" : "left", fontSize: 10.5, color: T.ivoryMuted, padding: "4px 6px", borderBottom: `1px solid ${T.cardBorder}` }}>{h}</th>)}</tr></thead>
 <tbody>{lista.map((c) => <tr key={c.id} style={{ borderBottom: `1px dashed ${T.cardBorder}` }}>
-<td style={{ padding: "5px 6px", color: T.ivoryMuted, whiteSpace: "nowrap" }}>{fFecha(c.creado_en)}</td><td style={{ padding: "5px 6px" }}>{c.descripcion}</td>
+<td style={{ padding: "5px 6px", color: T.ivoryMuted, whiteSpace: "nowrap" }}>{fFecha(c.creado_en)}</td><td style={{ padding: "5px 6px" }}>{(() => { const p = partesC(c); return `${p.cant} x ${p.det}` + (p.cant > 1 ? ` (S/ ${p.pu.toFixed(2)} c/u)` : ""); })()}</td>
 <td style={{ padding: "5px 6px", color: T.ivoryMuted }}>{c.categoria}</td><td style={{ padding: "5px 6px", textAlign: "right", whiteSpace: "nowrap" }}>S/ {Number(c.subtotal || 0).toFixed(2)}</td>
-<td style={{ padding: "5px 6px", textAlign: "right" }}>{!cerrada && <button title="Quitar" onClick={() => quitar(c)} style={{ background: "transparent", border: "none", color: "#D98A7D", cursor: "pointer" }}>✕</button>}</td></tr>)}</tbody></table>
+<td style={{ padding: "5px 6px", textAlign: "right", whiteSpace: "nowrap" }}>{!cerrada && <button title="Cambiar la cantidad" onClick={() => editar(c)} style={{ background: "transparent", border: "none", color: T.gold, cursor: "pointer" }}>✏️</button>}{!cerrada && <button title="Quitar" onClick={() => quitar(c)} style={{ background: "transparent", border: "none", color: "#D98A7D", cursor: "pointer" }}>✕</button>}</td></tr>)}</tbody></table>
 : <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 10 }}>Sin consumos todavía.</div>}
 </div>
 );
