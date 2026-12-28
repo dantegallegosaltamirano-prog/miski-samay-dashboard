@@ -2088,13 +2088,14 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
           {ll && <div style={{ fontSize: 12, marginTop: 2 }}>Estadía: del {f(ll)} al {f(sa)}</div>}
           <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 10 }}>
             <thead><tr><th style={{ ...td, textAlign: "left" }}>Domo</th><th style={{ ...td, textAlign: "left" }}>Canal / fechas</th><th style={tdr}>Hospedaje US$</th><th style={tdr}>Adelanto US$</th><th style={tdr}>Consumo S/</th></tr></thead>
-            <tbody>{domos.map((d) => <tr key={d.reservaId}>
+            <tbody>{domos.map((d) => <React.Fragment key={d.reservaId}><tr>
               <td style={td}>{d.domoCodigo} — {d.nombreCompleto}</td>
-              <td style={td}>{d.canalOrigen || "Directo"} · {f(d.fechaLlegada).slice(0, 5)}–{f(d.fechaSalida).slice(0, 5)}{d.modalidadCobro === "ota" ? " · pagado a la OTA" : ""}</td>
-              <td style={tdr}>{fmt(d.montoAlojamientoUsd)}</td>
+              <td style={td}>{d.canalOrigen || "Directo"} · {f(d.fechaLlegada).slice(0, 5)}–{f(d.fechaSalida).slice(0, 5)}{nochesDe(d) ? ` · ${nochesDe(d)} noche${nochesDe(d) === 1 ? "" : "s"}` : ""}{d.modalidadCobro === "ota" ? " · pagado a la OTA" : ""}</td>
+              <td style={tdr}>{fmt((d.extrasHospedaje || []).length ? hospedajeBase(d) : d.montoAlojamientoUsd)}</td>
               <td style={tdr}>{d.adelantoPagado > 0 ? "− " + fmt(d.adelantoPagado) : "—"}</td>
-              <td style={tdr}>{fmt(d.totalConsumosSoles)}</td></tr>)}
-              {domos.filter((d) => (d.extrasHospedaje || []).length).map((d) => <tr key={"x" + d.reservaId}><td style={{ ...td, fontSize: 11 }} colSpan={5}>{d.domoCodigo}: hospedaje {nochesDe(d) ? `${nochesDe(d)} noche${nochesDe(d) === 1 ? "" : "s"} ` : ""}{d.modalidadCobro === "ota" ? `pagado a ${d.canalOrigen || "la OTA"}` : `US$ ${fmt(hospedajeBase(d))}`}{(d.extrasHospedaje || []).map((c) => ` + ${textoExtra(c)} US$ ${fmt(c.enHospedajeUsd)}`).join("")}</td></tr>)}
+              <td style={tdr}>{fmt(d.totalConsumosSoles)}</td></tr>
+              {(d.extrasHospedaje || []).map((c) => <tr key={"x" + c.id}><td style={td}></td><td style={td}>{textoExtra(c)}</td><td style={tdr}>{fmt(c.enHospedajeUsd)}</td><td style={tdr}></td><td style={tdr}></td></tr>)}
+              </React.Fragment>)}
               <tr><td style={{ ...td, fontWeight: 700 }} colSpan={2}>Totales</td><td style={{ ...tdr, fontWeight: 700 }}>{fmt(folioCombo.montoAlojamientoUsdTotal)}</td><td style={{ ...tdr, fontWeight: 700 }}>{folioCombo.adelantoPagadoTotal > 0 ? "− " + fmt(folioCombo.adelantoPagadoTotal) : "—"}</td><td style={{ ...tdr, fontWeight: 700 }}>{fmt(consSoles)}</td></tr>
             </tbody></table>
           {/* Detalle de consumos por domo en la impresión (27 dic, Dante) */}
