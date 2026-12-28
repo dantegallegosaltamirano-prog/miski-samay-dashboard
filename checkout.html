@@ -269,6 +269,23 @@ if (!m) return d;
 const n = Number(m[2]);
 return `${m[4] && m[4].trim() ? m[4].trim() : m[1]} (${n} noche${n === 1 ? "" : "s"} x US$ ${m[3]})`;
 }
+// 28 dic (Dante): editar noches y precio de una cama/domo adicional (o borrarla con ✕)
+async function editarExtra(reservaId, c, onListo) {
+const d = String(c.descripcion || "").replace(/\s*\(T\.C\.[^)]*\)/g, "");
+const m = d.match(/^(.*?)\s+—\s+(\d+)\s*noche\(s\)\s*x\s*US\$\s*([\d.,]+)\s*(?:·\s*(.*))?$/);
+if (!m) { window.alert("Este cargo no se puede editar; bórralo con ✕ y vuelve a ingresarlo."); return; }
+const n = window.prompt(`Noches de "${m[1]}":`, m[2]); if (n == null) return;
+const pr = window.prompt("Precio por noche en US$:", String(m[3]).replace(/,/g, "")); if (pr == null) return;
+const com = window.prompt("Comentario (puedes dejarlo vacío):", m[4] || ""); if (com == null) return;
+const nn = parseInt(n, 10), pp = Number(pr);
+if (!(nn >= 1) || !(pp > 0)) { window.alert("Escribe noches (1 o más) y un precio mayor que 0."); return; }
+const desc = `${m[1]} — ${nn} noche(s) x US$ ${pp.toFixed(2)}${com.trim() ? ` · ${com.trim()}` : ""}`;
+try {
+const r = await fetch(`${API_BASE_URL}/api/reservas/${reservaId}/consumos/${c.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descripcion: desc }) });
+const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || "No se pudo editar");
+onListo && onListo();
+} catch (e) { window.alert(e.message); }
+}
 // 28 dic (Dante): hospedaje en líneas para que lo entienda el pasajero: "Hospedaje directo · N noches" con su monto y, abajo, cada cargo adicional
 function nochesDe(d) { const a = d && d.fechaLlegada ? Date.parse(String(d.fechaLlegada).slice(0, 10)) : NaN, b = d && d.fechaSalida ? Date.parse(String(d.fechaSalida).slice(0, 10)) : NaN; return a && b && b > a ? Math.round((b - a) / 86400000) : null; }
 function hospedajeBase(d) { const ex = (d.extrasHospedaje || []).reduce((a, c) => a + (Number(c.enHospedajeUsd) || 0), 0); return round2((Number(d.montoAlojamientoUsd) || 0) - ex); }
@@ -498,7 +515,7 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
         )}
         {(folio.extrasHospedaje || []).length > 0 && (
           <div style={{ marginTop: -12, marginBottom: 16, fontSize: 12, color: T.ivoryMuted }}>
-            {folio.extrasHospedaje.map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}><span>{textoExtra(c)}</span><span style={{ display: "flex", gap: 6, alignItems: "center" }}>US$ {fmt(c.enHospedajeUsd)}{c.id != null && <button className="no-imprimir" onClick={() => eliminarConsumo(c)} title="Quitar este cargo" style={{ background: "none", border: "none", color: T.red, cursor: "pointer", fontSize: 12 }}>✕</button>}</span></div>)}
+            {folio.extrasHospedaje.map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}><span>{textoExtra(c)}</span><span style={{ display: "flex", gap: 6, alignItems: "center" }}>US$ {fmt(c.enHospedajeUsd)}{c.id != null && <button className="no-imprimir" title="Editar noches o precio" onClick={() => editarExtra(reservaSel.reserva_id, c, onFolioActualizado)} style={btnEditar}>✏️</button>}{c.id != null && <button className="no-imprimir" onClick={() => eliminarConsumo(c)} title="Quitar este cargo" style={{ background: "none", border: "none", color: T.red, cursor: "pointer", fontSize: 12 }}>✕</button>}</span></div>)}
           </div>
         )}
 
@@ -1929,7 +1946,7 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
             {d.modalidadCobro === "ota" && <span style={{ color: T.green }}> · pagado a {d.canalOrigen || "la OTA"}, queda en Cobros pendientes de OTA</span>}
             </span>{(d.extrasHospedaje || []).length > 0 && <span style={{ whiteSpace: "nowrap", color: d.modalidadCobro === "ota" ? T.green : T.ivory }}>US$ {fmt(d.modalidadCobro === "ota" ? d.montoAlojamientoOtaUsd : hospedajeBase(d))}</span>}</span>
           </div>
-          {(d.extrasHospedaje || []).map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}><span>{textoExtra(c)}{d.modalidadCobro === "ota" ? <span style={{ color: "#E0574A", fontWeight: 700 }}> · POR COBRAR en el hotel</span> : ""}</span><span style={{ whiteSpace: "nowrap", color: T.ivory }}>US$ {fmt(c.enHospedajeUsd)}</span></div>)}
+          {(d.extrasHospedaje || []).map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}><span>{textoExtra(c)}{d.modalidadCobro === "ota" ? <span style={{ color: "#E0574A", fontWeight: 700 }}> · POR COBRAR en el hotel</span> : ""}</span><span style={{ whiteSpace: "nowrap", color: T.ivory, display: "flex", alignItems: "center", gap: 8 }}>US$ {fmt(c.enHospedajeUsd)}{c.id != null && <button className="no-imprimir" title="Editar noches o precio" onClick={() => editarExtra(d.reservaId, c, onFolioActualizado)} style={btnEditar}>✏️</button>}{c.id != null && <button className="no-imprimir" title="Borrar este cargo" onClick={() => eliminarConsumo(d.reservaId, c)} style={{ background: "none", border: "none", color: T.red, cursor: "pointer", fontSize: 13 }}>✕</button>}</span></div>)}
           {d.adelantoPagado > 0 && (
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: T.green, marginTop: 4 }}>
               <span>Adelanto ya pagado</span><span style={{ whiteSpace: "nowrap" }}>− US$ {fmt(d.adelantoPagado)}</span>
