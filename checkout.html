@@ -275,7 +275,8 @@ function hospedajeBase(d) { const ex = (d.extrasHospedaje || []).reduce((a, c) =
 function partesConsumo(c) {
 const sub = Number(c.subtotal) || 0; const cant0 = Number(c.cantidad) || 1;
 const m = cant0 === 1 ? String(c.descripcion || "").match(/^\s*(\d+)\s*[x×]\s+(.+)$/i) : null;
-const cant = m ? Number(m[1]) : cant0; const det = (m ? m[2].trim() : String(c.descripcion || "")).replace(/\s*\(T\.C\.[^)]*\)/g, "");
+const m2 = !m ? String(c.descripcion || "").match(/^\s*\d+\s*[x×]\s+(.+)$/i) : null; // "1 x Salchipapa" con cantidad 2 (28 dic)
+const cant = m ? Number(m[1]) : cant0; const det = (m ? m[2].trim() : m2 ? m2[1].trim() : String(c.descripcion || "")).replace(/\s*\(T\.C\.[^)]*\)/g, "");
 const pu0 = c.precio_unitario != null ? Number(c.precio_unitario) : c.precioUnitario != null ? Number(c.precioUnitario) : null;
 const pu = m || pu0 == null ? (cant ? sub / cant : sub) : pu0;
 return { cant, det, pu, sub };
@@ -335,7 +336,7 @@ function CargoAlojamientoExtra({ destinos, tcVenta, onListo }) {
   );
   return (
     <div style={{ background: T.card, border: `1px solid ${T.gold}`, borderRadius: 10, padding: 14, marginBottom: 16 }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>🛏️ Cargo adicional de alojamiento <span style={{ fontWeight: 400, fontSize: 11.5, color: T.ivoryMuted }}>(se cobra en el hotel)</span></div>
+      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>🛏️ Cargo adicional de alojamiento <span style={{ fontWeight: 400, fontSize: 11.5, color: T.ivoryMuted }}>(va en el HOSPEDAJE, en dólares, y se cobra en el hotel aunque la OTA haya cobrado la estadía)</span></div>
       {destinos.length > 1 && <div style={{ marginBottom: 8 }}><div style={lbl}>¿A qué domo se carga?</div>
         <select value={destino} onChange={(e) => setDestino(e.target.value)} style={inp}>{destinos.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</select></div>}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
@@ -348,7 +349,7 @@ function CargoAlojamientoExtra({ destinos, tcVenta, onListo }) {
         <div style={{ flex: 1 }}><div style={lbl}>Precio por noche</div><input type="number" min="0" step="0.01" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder={tipo === "Cama adicional" ? "Ej: 40" : ""} style={inp} /></div>
         <div style={{ display: "flex", gap: 4 }}>{[["USD", "US$"], ["PEN", "S/"]].map(([m, t]) => <button key={m} onClick={() => setMoneda(m)} style={{ background: moneda === m ? T.gold : "transparent", color: moneda === m ? "#1C1A20" : T.ivory, border: `1px solid ${moneda === m ? T.gold : T.cardBorder}`, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{t}</button>)}</div>
       </div>
-      <div style={{ fontSize: 13, marginBottom: 8 }}>Total: <b style={{ color: T.gold }}>{moneda === "USD" ? `US$ ${fmt(totalMon)}` : `S/ ${fmt(totalMon)}`}</b>{moneda === "USD" && <span style={{ color: T.ivoryMuted }}> · se suma al hospedaje en dólares</span>}</div>
+      <div style={{ fontSize: 13, marginBottom: 8 }}>Total: <b style={{ color: T.gold }}>{moneda === "USD" ? `US$ ${fmt(totalMon)}` : `S/ ${fmt(totalMon)}`}</b>{moneda === "USD" ? <span style={{ color: T.ivoryMuted }}> · se suma al hospedaje en dólares</span> : <span style={{ color: T.amber || "#E0A54A" }}> · en soles va como consumo; para que vaya al hospedaje, elige US$</span>}</div>
       {error && <div style={{ color: "#D98A7D", fontSize: 12, marginBottom: 8 }}>{error}</div>}
       <div style={{ display: "flex", gap: 8 }}>
         <button onClick={() => { setAbierto(false); setError(null); }} style={{ flex: 1, background: "none", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 8, padding: "9px 0", fontSize: 12.5, cursor: "pointer" }}>Cancelar</button>
@@ -495,7 +496,7 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
           <span style={{ fontWeight: 700, color: T.gold }}>US$ {fmt((folio.extrasHospedaje || []).length ? hospedajeBase(folio) : hospedajeUsd)}</span>
         </div>
         )}
-        {folio.modalidadCobro !== "ota" && (folio.extrasHospedaje || []).length > 0 && (
+        {(folio.extrasHospedaje || []).length > 0 && (
           <div style={{ marginTop: -12, marginBottom: 16, fontSize: 12, color: T.ivoryMuted }}>
             {folio.extrasHospedaje.map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}><span>{textoExtra(c)}</span><span style={{ display: "flex", gap: 6, alignItems: "center" }}>US$ {fmt(c.enHospedajeUsd)}{c.id != null && <button className="no-imprimir" onClick={() => eliminarConsumo(c)} title="Quitar este cargo" style={{ background: "none", border: "none", color: T.red, cursor: "pointer", fontSize: 12 }}>✕</button>}</span></div>)}
           </div>
@@ -1920,15 +1921,15 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
           {/* 24 dic (Dante): nombre del domo a la izquierda y monto a la derecha; debajo, canal/fechas/estado; todos los montos a la derecha */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
             <span style={{ fontSize: 14, fontWeight: 700 }}>{d.domoCodigo || "?"} — {d.nombreCompleto || "Por confirmar"}</span>
-            <span style={{ fontSize: 15, fontWeight: 800, whiteSpace: "nowrap" }}>US$ {fmt(d.modalidadCobro === "ota" ? d.montoAlojamientoOtaUsd : d.montoAlojamientoUsd)}</span>
+            <span style={{ fontSize: 15, fontWeight: 800, whiteSpace: "nowrap" }}>US$ {fmt(d.modalidadCobro === "ota" ? round2((Number(d.montoAlojamientoOtaUsd) || 0) + (Number(d.montoAlojamientoUsd) || 0)) : d.montoAlojamientoUsd)}</span>
           </div>
           <div style={{ fontSize: 12, color: T.ivoryMuted, marginTop: 3 }}>
             <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>
             Hospedaje {String(d.canalOrigen || "directo").toLowerCase() === "directo" ? "directo" : `· ${d.canalOrigen}`}{nochesDe(d) ? ` · ${nochesDe(d)} noche${nochesDe(d) === 1 ? "" : "s"}` : ""}{d.fechaLlegada ? ` · ${String(d.fechaLlegada).slice(8, 10)}/${String(d.fechaLlegada).slice(5, 7)}–${String(d.fechaSalida || "").slice(8, 10)}/${String(d.fechaSalida || "").slice(5, 7)}` : ""} · {d.modalidadCobro === "ota" || (d.adelantoPagado >= d.montoAlojamientoUsd - 0.5 && d.montoAlojamientoUsd > 0) ? <span style={{ color: T.green, fontWeight: 700 }}>✓ PAGADO</span> : <span style={{ color: "#E0574A", fontWeight: 700 }}>POR COBRAR</span>}
             {d.modalidadCobro === "ota" && <span style={{ color: T.green }}> · pagado a {d.canalOrigen || "la OTA"}, queda en Cobros pendientes de OTA</span>}
-            </span>{d.modalidadCobro !== "ota" && (d.extrasHospedaje || []).length > 0 && <span style={{ whiteSpace: "nowrap", color: T.ivory }}>US$ {fmt(hospedajeBase(d))}</span>}</span>
+            </span>{(d.extrasHospedaje || []).length > 0 && <span style={{ whiteSpace: "nowrap", color: d.modalidadCobro === "ota" ? T.green : T.ivory }}>US$ {fmt(d.modalidadCobro === "ota" ? d.montoAlojamientoOtaUsd : hospedajeBase(d))}</span>}</span>
           </div>
-          {(d.extrasHospedaje || []).map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}><span>{textoExtra(c)}</span><span style={{ whiteSpace: "nowrap", color: T.ivory }}>US$ {fmt(c.enHospedajeUsd)}</span></div>)}
+          {(d.extrasHospedaje || []).map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}><span>{textoExtra(c)}{d.modalidadCobro === "ota" ? <span style={{ color: "#E0574A", fontWeight: 700 }}> · POR COBRAR en el hotel</span> : ""}</span><span style={{ whiteSpace: "nowrap", color: T.ivory }}>US$ {fmt(c.enHospedajeUsd)}</span></div>)}
           {d.adelantoPagado > 0 && (
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: T.green, marginTop: 4 }}>
               <span>Adelanto ya pagado</span><span style={{ whiteSpace: "nowrap" }}>− US$ {fmt(d.adelantoPagado)}</span>
@@ -2073,10 +2074,10 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
             <tbody>{domos.map((d) => <tr key={d.reservaId}>
               <td style={td}>{d.domoCodigo} — {d.nombreCompleto}</td>
               <td style={td}>{d.canalOrigen || "Directo"} · {f(d.fechaLlegada).slice(0, 5)}–{f(d.fechaSalida).slice(0, 5)}{d.modalidadCobro === "ota" ? " · pagado a la OTA" : ""}</td>
-              <td style={tdr}>{fmt(d.modalidadCobro === "ota" ? 0 : d.montoAlojamientoUsd)}</td>
+              <td style={tdr}>{fmt(d.montoAlojamientoUsd)}</td>
               <td style={tdr}>{d.adelantoPagado > 0 ? "− " + fmt(d.adelantoPagado) : "—"}</td>
               <td style={tdr}>{fmt(d.totalConsumosSoles)}</td></tr>)}
-              {domos.filter((d) => d.modalidadCobro !== "ota" && (d.extrasHospedaje || []).length).map((d) => <tr key={"x" + d.reservaId}><td style={{ ...td, fontSize: 11 }} colSpan={5}>{d.domoCodigo}: hospedaje {nochesDe(d) ? `${nochesDe(d)} noche${nochesDe(d) === 1 ? "" : "s"} ` : ""}US$ {fmt(hospedajeBase(d))}{(d.extrasHospedaje || []).map((c) => ` + ${textoExtra(c)} US$ ${fmt(c.enHospedajeUsd)}`).join("")}</td></tr>)}
+              {domos.filter((d) => (d.extrasHospedaje || []).length).map((d) => <tr key={"x" + d.reservaId}><td style={{ ...td, fontSize: 11 }} colSpan={5}>{d.domoCodigo}: hospedaje {nochesDe(d) ? `${nochesDe(d)} noche${nochesDe(d) === 1 ? "" : "s"} ` : ""}{d.modalidadCobro === "ota" ? `pagado a ${d.canalOrigen || "la OTA"}` : `US$ ${fmt(hospedajeBase(d))}`}{(d.extrasHospedaje || []).map((c) => ` + ${textoExtra(c)} US$ ${fmt(c.enHospedajeUsd)}`).join("")}</td></tr>)}
               <tr><td style={{ ...td, fontWeight: 700 }} colSpan={2}>Totales</td><td style={{ ...tdr, fontWeight: 700 }}>{fmt(folioCombo.montoAlojamientoUsdTotal)}</td><td style={{ ...tdr, fontWeight: 700 }}>{folioCombo.adelantoPagadoTotal > 0 ? "− " + fmt(folioCombo.adelantoPagadoTotal) : "—"}</td><td style={{ ...tdr, fontWeight: 700 }}>{fmt(consSoles)}</td></tr>
             </tbody></table>
           {/* Detalle de consumos por domo en la impresión (27 dic, Dante) */}
@@ -3515,7 +3516,7 @@ function CheckoutPantalla() {
             </div>
 
             {/* HOSPEDAJE */}
-            {folio.modalidadCobro === "ota" ? (
+            {folio.modalidadCobro === "ota" && !(hospedajeUsd > 0) ? (
             <div style={{ background: T.card, border: "1px solid rgba(107,143,113,0.5)", borderRadius: 14, padding: 16, marginBottom: 14 }}>
               <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>🏕️ Hospedaje — 🌐 {folio.canalOrigen} collect</div>
               <div style={{ fontSize: 12.5, color: T.ivoryMuted, lineHeight: 1.5 }}>
@@ -3535,7 +3536,7 @@ function CheckoutPantalla() {
                 <div style={{ fontSize: 18, fontWeight: 800, color: T.gold, whiteSpace: "nowrap" }}>{monedaHospedaje === "USD" ? "US$" : "S/"} {fmt(montoCobroHospedaje)}</div>
               </div>
               <div style={detalleCobro}>
-                <span>Reserva US$ {fmt(hospedajeUsd)}</span>
+                <span>{folio.modalidadCobro === "ota" ? `Hospedaje pagado a ${folio.canalOrigen || "la OTA"}; aquí solo: ${(folio.extrasHospedaje || []).map(textoExtra).join(", ")} = US$ ${fmt(hospedajeUsd)}` : `Reserva US$ ${fmt(hospedajeUsd)}`}</span>
                 {necesitaTcHosp && hayLineaHospedaje && <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.amber }}>× TC
                   <input type="number" min="0" step="0.001" value={tipoCambioHospedaje} onChange={(e) => setTipoCambioHospedaje(e.target.value)}
                     style={{ ...inputTc, border: `1px solid ${tipoCambioHospedajeOk ? T.cardBorder : T.red}` }} /> = S/ {fmt(reservaHospEnMoneda)}</span>}
