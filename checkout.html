@@ -255,6 +255,14 @@ function BotonModalidadCobro({ reservaId, canal, actual, onCambio }) {
 
 // Tipos de cambio de la pre-cuenta guardados por reserva (19 dic, Dante): no se pierden al salir, volver o imprimir.
 // Consumo en partes (27 dic, Dante): "4 x Pizza mediana" guardado con cantidad 1 → cantidad 4, detalle y P.U.
+// 28 dic (Dante): cama/domo adicional en US$ va con el hospedaje (el servidor ya lo suma en montoAlojamientoUsd);
+// se saca de la lista de consumos y se muestra en dólares bajo el hospedaje.
+function separarExtras(f) {
+if (!f || !Array.isArray(f.detalleConsumos)) return f;
+const extras = f.detalleConsumos.filter((c) => Number(c.enHospedajeUsd) > 0);
+return { ...f, detalleConsumos: f.detalleConsumos.filter((c) => !(Number(c.enHospedajeUsd) > 0)), extrasHospedaje: extras };
+}
+function textoExtra(c) { return String(c.descripcion || "").replace(/\s*\(T\.C\.[^)]*\)/g, ""); }
 function partesConsumo(c) {
 const sub = Number(c.subtotal) || 0; const cant0 = Number(c.cantidad) || 1;
 const m = cant0 === 1 ? String(c.descripcion || "").match(/^\s*(\d+)\s*[x×]\s+(.+)$/i) : null;
@@ -285,7 +293,7 @@ function CargoAlojamientoExtra({ destinos, tcVenta, onListo }) {
   const [tipo, setTipo] = useState("Cama adicional");
   const [otro, setOtro] = useState("");
   const [noches, setNoches] = useState("1");
-  const [del, setDel] = useState(""); const [al, setAl] = useState(""); const [nota, setNota] = useState(""); // 28 dic, Dante
+  const [nota, setNota] = useState(""); // 28 dic, Dante: solo comentario
   const [precio, setPrecio] = useState("");
   const [moneda, setMoneda] = useState("USD");
   const [guardando, setGuardando] = useState(false);
@@ -293,7 +301,7 @@ function CargoAlojamientoExtra({ destinos, tcVenta, onListo }) {
   const tc = Number(tcVenta) || 0;
   const n = Number(noches) || 0, pu = Number(precio) || 0;
   const totalMon = round2(n * pu);
-  const totalSoles = moneda === "USD" ? (tc > 0 ? round2(totalMon * tc) : null) : totalMon;
+  const totalSoles = moneda === "USD" ? (tc > 0 ? round2(totalMon * tc) : 0) : totalMon;
   const nombre = tipo === "Otro" ? otro.trim() : tipo;
   const ok = destino && nombre && n > 0 && pu > 0 && totalSoles != null;
   async function guardar() {
@@ -301,14 +309,12 @@ function CargoAlojamientoExtra({ destinos, tcVenta, onListo }) {
     setGuardando(true); setError(null);
     try {
       // 28 dic (Dante): fechas que se cobran y comentario; el T.C. ya no va en el detalle (no sale en la impresión)
-      const fd = (x) => x ? `${x.slice(8, 10)}/${x.slice(5, 7)}` : "";
-      const fechas = del && al ? ` del ${fd(del)} al ${fd(al)}` : del ? ` del ${fd(del)}` : "";
-      const desc = `${nombre}${fechas} — ${n} noche(s) x ${moneda === "USD" ? "US$" : "S/"} ${fmt(pu)}${nota.trim() ? ` · ${nota.trim()}` : ""}`;
+      const desc = `${nombre} — ${n} noche(s) x ${moneda === "USD" ? "US$" : "S/"} ${fmt(pu)}${nota.trim() ? ` · ${nota.trim()}` : ""}`;
       const resp = await fetch(`${API_BASE_URL}/api/reservas/${destino}/consumos`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ categoria: "Alojamiento adicional", descripcion: desc, cantidad: 1, precioUnitario: totalSoles, monto: totalSoles, estado: "entregado" }) });
       const data = await resp.json();
       if (!resp.ok || data.error) throw new Error(data.error || "No se pudo agregar");
-      setPrecio(""); setNoches("1"); setOtro(""); setDel(""); setAl(""); setNota(""); setAbierto(false); onListo && onListo();
+      setPrecio(""); setNoches("1"); setOtro(""); setNota(""); setAbierto(false); onListo && onListo();
     } catch (e) { setError(e.message); } finally { setGuardando(false); }
   }
   const inp = { width: "100%", background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "8px 10px", color: T.ivory, fontSize: 13 };
@@ -327,17 +333,13 @@ function CargoAlojamientoExtra({ destinos, tcVenta, onListo }) {
         {["Cama adicional", "Domo adicional", "Otro"].map((t) => <button key={t} onClick={() => setTipo(t)} style={{ background: tipo === t ? T.gold : "transparent", color: tipo === t ? "#1C1A20" : T.ivory, border: `1px solid ${tipo === t ? T.gold : T.cardBorder}`, borderRadius: 14, padding: "5px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{t}</button>)}
       </div>
       {tipo === "Otro" && <div style={{ marginBottom: 8 }}><div style={lbl}>Descripción</div><input value={otro} onChange={(e) => setOtro(e.target.value)} placeholder="Ej: Late check-out, persona adicional" style={inp} /></div>}
-      <div style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "end", flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 130 }}><div style={lbl}>Desde (fecha)</div><input type="date" value={del} onChange={(e) => { const v = e.target.value; setDel(v); if (v && al > v) setNoches(String(Math.round((new Date(al + "T12:00:00Z") - new Date(v + "T12:00:00Z")) / 86400000))); }} style={inp} /></div>
-        <div style={{ flex: 1, minWidth: 130 }}><div style={lbl}>Hasta (fecha de salida)</div><input type="date" value={al} onChange={(e) => { const v = e.target.value; setAl(v); if (del && v > del) setNoches(String(Math.round((new Date(v + "T12:00:00Z") - new Date(del + "T12:00:00Z")) / 86400000))); }} style={inp} /></div>
-      </div>
       <div style={{ marginBottom: 8 }}><div style={lbl}>Comentario (opcional, sale en la cuenta)</div><input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ej: cama extra para el niño" style={inp} /></div>
       <div style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "end" }}>
         <div style={{ width: 80 }}><div style={lbl}>Noches</div><input type="number" min="1" step="1" value={noches} onChange={(e) => setNoches(e.target.value)} style={inp} /></div>
         <div style={{ flex: 1 }}><div style={lbl}>Precio por noche</div><input type="number" min="0" step="0.01" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder={tipo === "Cama adicional" ? "Ej: 40" : ""} style={inp} /></div>
         <div style={{ display: "flex", gap: 4 }}>{[["USD", "US$"], ["PEN", "S/"]].map(([m, t]) => <button key={m} onClick={() => setMoneda(m)} style={{ background: moneda === m ? T.gold : "transparent", color: moneda === m ? "#1C1A20" : T.ivory, border: `1px solid ${moneda === m ? T.gold : T.cardBorder}`, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{t}</button>)}</div>
       </div>
-      <div style={{ fontSize: 13, marginBottom: 8 }}>Total: <b style={{ color: T.gold }}>{moneda === "USD" ? `US$ ${fmt(totalMon)}` : `S/ ${fmt(totalMon)}`}</b>{moneda === "USD" && (totalSoles != null ? <span style={{ color: T.ivoryMuted }}> = S/ {fmt(totalSoles)} (T.C. {tc})</span> : <span style={{ color: "#D98A7D" }}> · pon el tipo de cambio de venta arriba</span>)}</div>
+      <div style={{ fontSize: 13, marginBottom: 8 }}>Total: <b style={{ color: T.gold }}>{moneda === "USD" ? `US$ ${fmt(totalMon)}` : `S/ ${fmt(totalMon)}`}</b>{moneda === "USD" && <span style={{ color: T.ivoryMuted }}> · se suma al hospedaje en dólares</span>}</div>
       {error && <div style={{ color: "#D98A7D", fontSize: 12, marginBottom: 8 }}>{error}</div>}
       <div style={{ display: "flex", gap: 8 }}>
         <button onClick={() => { setAbierto(false); setError(null); }} style={{ flex: 1, background: "none", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 8, padding: "9px 0", fontSize: 12.5, cursor: "pointer" }}>Cancelar</button>
@@ -483,6 +485,11 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
           <span>Estadía completa <span style={{ color: T.ivoryMuted, fontWeight: 400, fontSize: 12 }}>(IGV incluido)</span></span>
           <span style={{ fontWeight: 700, color: T.gold }}>US$ {fmt(hospedajeUsd)}</span>
         </div>
+        )}
+        {folio.modalidadCobro !== "ota" && (folio.extrasHospedaje || []).length > 0 && (
+          <div style={{ marginTop: -12, marginBottom: 16, fontSize: 12, color: T.ivoryMuted }}>
+            {folio.extrasHospedaje.map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}><span>incluye: {textoExtra(c)}</span><span style={{ display: "flex", gap: 6, alignItems: "center" }}>US$ {fmt(c.enHospedajeUsd)}{c.id != null && <button className="no-imprimir" onClick={() => eliminarConsumo(c)} title="Quitar este cargo" style={{ background: "none", border: "none", color: T.red, cursor: "pointer", fontSize: 12 }}>✕</button>}</span></div>)}
+          </div>
         )}
 
         <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, borderBottom: `1px solid ${T.cardBorder}`, paddingBottom: 6 }}>🍽️ Consumo</div>
@@ -1910,6 +1917,7 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
             Hospedaje · {d.canalOrigen || "Directo"}{d.fechaLlegada ? ` · ${String(d.fechaLlegada).slice(8, 10)}/${String(d.fechaLlegada).slice(5, 7)}–${String(d.fechaSalida || "").slice(8, 10)}/${String(d.fechaSalida || "").slice(5, 7)}` : ""} · {d.modalidadCobro === "ota" || (d.adelantoPagado >= d.montoAlojamientoUsd - 0.5 && d.montoAlojamientoUsd > 0) ? <span style={{ color: T.green, fontWeight: 700 }}>✓ PAGADO</span> : <span style={{ color: "#E0574A", fontWeight: 700 }}>POR COBRAR</span>}
             {d.modalidadCobro === "ota" && <span style={{ color: T.green }}> · pagado a {d.canalOrigen || "la OTA"}, queda en Cobros pendientes de OTA</span>}
           </div>
+          {(d.extrasHospedaje || []).map((c) => <div key={c.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: T.ivoryMuted, marginTop: 2 }}><span>incluye: {textoExtra(c)}</span><span style={{ whiteSpace: "nowrap" }}>US$ {fmt(c.enHospedajeUsd)}</span></div>)}
           {d.adelantoPagado > 0 && (
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: T.green, marginTop: 4 }}>
               <span>Adelanto ya pagado</span><span style={{ whiteSpace: "nowrap" }}>− US$ {fmt(d.adelantoPagado)}</span>
@@ -2283,6 +2291,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
       .then(r => r.json())
       .then(data => {
         if (data.error) { setErrorFolio(data.error); setCargandoFolio(false); return; }
+        data = { ...data, domos: (data.domos || []).map(separarExtras) };
         setFolioCombo(data);
         setTitularReservaId(prev => (prev && ids.includes(prev)) ? prev : (data.domos[0]?.reservaId || null));
         // 18 dic: si viene de la ficha del Dashboard con un tipo de cambio (?tc=), se usa ese
@@ -3001,6 +3010,7 @@ function CheckoutPantalla() {
       .then(r => r.json())
       .then(data => {
         if (data.error) { setErrorFolio(data.error); setCargandoFolio(false); return; }
+        data = separarExtras(data);
         setFolio(data);
         const adelanto = Number(data.adelantoPagado) || 0;
         const enSoles = data.adelantoMoneda === "PEN" && Number(data.adelantoMontoOriginal) > 0;
