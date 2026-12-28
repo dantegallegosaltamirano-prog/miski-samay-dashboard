@@ -11,9 +11,17 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
   input[type=number]::-webkit-inner-spin-button { opacity: 1; }
+  /* 28 dic (Dante): al imprimir salía una hoja vacía. Ahora se imprime solo una copia de la pre-cuenta
+     (#hoja-impresion, fuera de la app) y la app se oculta con display:none, así no ocupa páginas. */
+  #hoja-impresion { display: none; }
   @media print {
-    body * { visibility: hidden; }
-    #pre-cuenta-imprimible, #pre-cuenta-imprimible * { visibility: visible; }
+    @page { margin: 12mm; }
+    html, body { background: #fff !important; height: auto !important; min-height: 0 !important; }
+    body.imprimiendo #root { display: none !important; }
+    body.imprimiendo #hoja-impresion { display: block !important; }
+    body:not(.imprimiendo) * { visibility: hidden; }
+    body:not(.imprimiendo) #pre-cuenta-imprimible, body:not(.imprimiendo) #pre-cuenta-imprimible * { visibility: visible; }
+    #hoja-impresion #pre-cuenta-imprimible { position: static !important; padding: 0 !important; }
     #pre-cuenta-imprimible {
       position: absolute; left: 0; top: 0; width: 100%;
       background: #fff !important; color: #000 !important; border: none !important; padding: 20px;
@@ -27,6 +35,21 @@
 </head>
 <body>
 <div id="root"></div>
+<div id="hoja-impresion"></div>
+<script>
+(function () {
+  function preparar() {
+    var src = document.getElementById("pre-cuenta-imprimible"), dst = document.getElementById("hoja-impresion");
+    if (!src || !dst) return;
+    dst.innerHTML = ""; dst.appendChild(src.cloneNode(true));
+    document.body.classList.add("imprimiendo");
+  }
+  function limpiar() { document.body.classList.remove("imprimiendo"); var d = document.getElementById("hoja-impresion"); if (d) d.innerHTML = ""; }
+  window.addEventListener("beforeprint", preparar);
+  window.addEventListener("afterprint", limpiar);
+  if (window.matchMedia) { var mq = window.matchMedia("print"); if (mq.addEventListener) mq.addEventListener("change", function (e) { e.matches ? preparar() : limpiar(); }); }
+})();
+</script>
 
 <script type="text/babel">
 const { useState, useEffect } = React;
