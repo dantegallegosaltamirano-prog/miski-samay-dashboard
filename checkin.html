@@ -261,7 +261,11 @@ setAvisoTotalAreca({ areca: totalUsd, neto: pagadoOta }); totalUsd = pagadoOta;
 // tal cual no lo es, ya los incluye. Recepción puede cambiarlo con el interruptor de la tabla.
 const porNocheB = totalUsd > 0 ? totalUsd / nN : 0;
 const redondo = (v) => Math.abs(v * 2 - Math.round(v * 2)) < 0.011;
-const incluye = reserva.canal === "Booking.com" && porNocheB > 0 && redondo(porNocheB / 1.2) && !redondo(porNocheB);
+// 31 dic (Dante, caso Ulrich 122.40 = 102 × 1.2): si Areca trae la comisión de Booking, se decide con ella
+// (comisión = 18 % de base + 10 % servicio = 19.8 % de la base); el número "redondo" solo si no hay comisión.
+const totResB = Number(reserva.arecaTotalReserva) > 0 ? Number(reserva.arecaTotalReserva) : totalUsd;
+const difSin = comisionOta > 0 ? Math.abs(totResB * 0.198 - comisionOta) : null, difCon = comisionOta > 0 ? Math.abs(totResB / 1.2 * 0.198 - comisionOta) : null;
+const incluye = reserva.canal === "Booking.com" && porNocheB > 0 && (difSin != null && Math.min(difSin, difCon) < Math.max(1, totResB * 0.01) ? difCon < difSin : redondo(porNocheB / 1.2) && !redondo(porNocheB));
 setBookingAreca(reserva.canal === "Booking.com" && porNocheB > 0 ? { porNoche: porNocheB, incluye } : null);
 const divisor = incluye ? 1.2 : 1;
 // Expedia (18 dic, Dante): el total de Areca es el NETO que paga Expedia al hotel;

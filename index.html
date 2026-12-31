@@ -1367,7 +1367,11 @@ let totB = Number(b.total) || 0;
 if (k === "expedia" && otaCollect && Number(b.pagado) > 0.009 && Math.abs(Number(b.pagado) - totB) > 0.5) totB = Number(b.pagado);
 // Monto de Areca con la regla del canal, para una parte (un domo o toda la reserva)
 const segunCanal = (t, ll, sa) => { if (!(t > 0)) return 0;
-if (k === "booking") { const pn = t / nochesDe(ll, sa); if (!(red(pn / 1.2) && !red(pn))) t = t * 1.2; }
+if (k === "booking") { const pn = t / nochesDe(ll, sa);
+  // 31 dic (caso Ulrich): con la comisión de Booking en las notas se decide si Areca ya trae el 20 %
+  const dS = comOta > 0 && totB > 0 ? Math.abs(totB * 0.198 - comOta) : null, dC = dS != null ? Math.abs(totB / 1.2 * 0.198 - comOta) : null;
+  const incl = dS != null && Math.min(dS, dC) < Math.max(1, totB * 0.01) ? dC < dS : red(pn / 1.2) && !red(pn);
+  if (!incl) t = t * 1.2; }
 if (k === "expedia" && comOta > 0) t += totB > 0 ? comOta * t / totB : 0;
 return t; };
 const doms = b.domos || [];
