@@ -702,6 +702,49 @@ function PreCuenta({ folio, reservaSel, onContinuar, onFolioActualizado }) {
   );
 }
 
+// 1 ene 2027 (Dante): revertir un check-out mal cerrado para volver a cerrarlo (gerencia). Los pagos quedan anulados
+// (no se borran) y la cuenta vuelve a "en casa". Los comprobantes SUNAT ya emitidos se anulan aparte en HaylliERP.
+function RevertirCheckout({ reservaId, staffGerencia, onListo }) {
+  const [abierto, setAbierto] = useState(false);
+  const [quien, setQuien] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState(null);
+  const [hecho, setHecho] = useState(null);
+  async function revertir() {
+    if (!quien || motivo.trim().length < 5) { setError("Elige quién autoriza y escribe el motivo."); return; }
+    if (!window.confirm("¿Revertir el check-out? Los pagos de ese cierre quedan anulados y la cuenta vuelve a estar abierta para cobrarla de nuevo. Si se cerró junto con otros domos, se reabren todos.")) return;
+    setEnviando(true); setError(null);
+    try {
+      const r = await fetch(`${API_BASE_URL}/api/reservas/${reservaId}/revertir-checkout`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ staffId: quien, motivo: motivo.trim() }) });
+      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || "No se pudo revertir");
+      setHecho(j); onListo && onListo();
+    } catch (e) { setError(e.message); } finally { setEnviando(false); }
+  }
+  const inp = { width: "100%", background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "8px 10px", color: T.ivory, fontSize: 13, marginBottom: 8 };
+  if (hecho) return (
+    <div style={{ background: "rgba(107,143,113,0.12)", border: `1px solid ${T.green}`, borderRadius: 10, padding: 12, marginBottom: 14, fontSize: 12.5, lineHeight: 1.5 }}>
+      ✓ Check-out revertido: {hecho.reservas.length} cuenta(s) abiertas otra vez y {hecho.pagosAnulados} pago(s) anulados.
+      {hecho.comprobantes.length > 0 && <div>Anula en HaylliERP: <b>{[...new Set(hecho.comprobantes.map((c) => c.numero))].join(", ")}</b>.</div>}
+      <div>Ahora ve a <b>Check-out</b> y ciérrala de nuevo.</div>
+    </div>
+  );
+  if (!abierto) return <button onClick={() => setAbierto(true)} style={{ background: "none", border: `1px solid ${T.amber}`, color: T.amber, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, cursor: "pointer", marginBottom: 14 }}>↩ Revertir este check-out (para cerrarlo de nuevo)</button>;
+  return (
+    <div style={{ background: T.card, border: `1px solid ${T.amber}`, borderRadius: 10, padding: 12, marginBottom: 14 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>↩ Revertir check-out</div>
+      <div style={{ fontSize: 12, color: T.ivoryMuted, marginBottom: 8 }}>Los pagos de este cierre quedan anulados (no se borran) y la cuenta vuelve a estar abierta. Si se cerró con otros domos, se reabren todos. Los comprobantes ya emitidos los anulas tú en HaylliERP.</div>
+      <select value={quien} onChange={(e) => setQuien(e.target.value)} style={inp}><option value="">¿Quién autoriza? (gerencia)</option>{staffGerencia.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+      <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (ej: comprobante no cuadra, se cierra de nuevo)" style={inp} />
+      {error && <div style={{ color: "#D98A7D", fontSize: 12, marginBottom: 8 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button onClick={() => { setAbierto(false); setError(null); }} style={{ flex: 1, background: "none", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 8, padding: "8px 0", fontSize: 12.5, cursor: "pointer" }}>Cancelar</button>
+        <button onClick={revertir} disabled={enviando} style={{ flex: 1, background: T.amber, color: "#1C1A20", border: "none", borderRadius: 8, padding: "8px 0", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>{enviando ? "Revirtiendo…" : "Revertir check-out"}</button>
+      </div>
+    </div>
+  );
+}
+
 function CorregirPago({ corregirIdInicial, corregirNombreInicial, corregirCodigoInicial } = {}) {
   const sesion = useSesionFresca();
   const puedeEmitir = !!(sesion && (sesion.puede_emitir_comprobantes || sesion.es_administrador));
@@ -1370,6 +1413,7 @@ function CorregirPago({ corregirIdInicial, corregirNombreInicial, corregirCodigo
       <div>
         <button onClick={() => setReservaSel(null)} style={{ background: "none", border: "none", color: T.ivoryMuted, fontSize: 12, cursor: "pointer", marginBottom: 12 }}>← Elegir otra reserva</button>
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>{reservaSel.codigo} — {reservaSel.nombre_completo || "Por confirmar"}</div>
+        <RevertirCheckout reservaId={reservaSel.reserva_id} staffGerencia={staffList.filter((s) => s.rol === "gerencia")} onListo={() => seleccionarReserva(reservaSel)} />
         {cargandoPagos ? (
           <div style={{ color: T.ivoryMuted, fontSize: 13 }}>Cargando pagos...</div>
         ) : pagos.length === 0 ? (
