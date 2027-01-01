@@ -1068,7 +1068,7 @@ return (
 const ok = co.porCobrar <= 0.5; const col = ok ? T.green : "#E0574A";
 return <span style={{ border: `1.5px solid ${col}`, background: ok ? "rgba(107,143,113,0.18)" : "rgba(224,87,74,0.15)", color: col, borderRadius: 6, padding: "2px 10px", fontWeight: 800, fontSize: 11.5 }}>{co.estado === "ota" ? "✓ PAGADO A LA OTA" : ok ? "✓ PAGADO" : `POR COBRAR ${co.moneda === "PEN" ? "S/" : "$"}${co.porCobrar.toFixed(2)}`}</span>; })()}
 {!panel && <React.Fragment>
-<span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>
+<span style={{ border: `1px solid ${estColor}`, color: estColor, borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5 }}>{estTxt}</span>{estado === "check_out" && id && <a href={`checkout.html?corregirId=${id}&corregirNombre=${encodeURIComponent(b.huesped || info.nombre_completo || "")}&corregirCodigo=${encodeURIComponent(domoSel || "")}`} title="Reabrir esta cuenta para cerrarla de nuevo (gerencia)" style={{ marginLeft: 6, border: `1px solid ${T.amber || "#B8873B"}`, color: T.amber || "#B8873B", borderRadius: 12, padding: "2px 10px", fontWeight: 700, fontSize: 11.5, textDecoration: "none" }}>↩ Revertir check-out</a>}
 {llegaHoy && <span style={{ color: T.gold, fontSize: 12, fontWeight: 700 }}>● Llega hoy</span>}
 {saleHoy && <span style={{ color: T.amber, fontSize: 12, fontWeight: 700 }}>● Sale hoy</span>}
 </React.Fragment>}
