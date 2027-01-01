@@ -1935,6 +1935,23 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
     }
   }
 
+  // 1 ene (Dante): pasar todos los consumos de un domo a otro de la misma cuenta
+  async function trasladarConsumos(d) {
+    const otros = domos.filter((x) => x.reservaId !== d.reservaId);
+    if (!otros.length) return;
+    const lista = otros.map((x, i) => `${i + 1}. ${x.domoCodigo} — ${x.nombreCompleto || ""}${x.fechaLlegada ? ` (${String(x.fechaLlegada).slice(8, 10)}/${String(x.fechaLlegada).slice(5, 7)}–${String(x.fechaSalida || "").slice(8, 10)}/${String(x.fechaSalida || "").slice(5, 7)})` : ""}`).join("\n");
+    const v = window.prompt(`¿A quién pasas TODO el consumo de ${d.domoCodigo} — ${d.nombreCompleto || ""} (S/ ${fmt(d.totalConsumosSoles)})? Escribe el número:\n${lista}`, "1");
+    if (v == null) return;
+    const dest = otros[parseInt(v, 10) - 1];
+    if (!dest) { window.alert("Número no válido."); return; }
+    setErrorEliminar(null);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/reservas/${d.reservaId}/consumos/trasladar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ destinoReservaId: dest.reservaId }) });
+      const data = await resp.json();
+      if (!resp.ok || data.error) throw new Error(data.error || "No se pudo pasar el consumo");
+      onFolioActualizado();
+    } catch (e) { setErrorEliminar(e.message); }
+  }
   async function eliminarConsumo(domoReservaId, it) {
     if (it.id == null) return;
     const ok = window.confirm(`¿Quitar "${it.cantidad}x ${it.descripcion}" de la cuenta? Esta acción no se puede deshacer.`);
@@ -2005,7 +2022,7 @@ function PreCuentaCombinada({ folioCombo, titularReservaId, onTitularChange, onC
                   </span>
                 </div>
               ))}
-              <div style={{ marginTop: 4, fontWeight: 600, display: "flex", justifyContent: "space-between" }}><span>Consumo</span><span>S/ {fmt(d.totalConsumosSoles)}</span></div>
+              <div style={{ marginTop: 4, fontWeight: 600, display: "flex", justifyContent: "space-between" }}><span>Consumo{(d.detalleConsumos || []).length > 0 && domos.length > 1 && <button className="no-imprimir" onClick={() => trasladarConsumos(d)} title="Pasar todo este consumo a otro domo de la cuenta" style={{ marginLeft: 8, background: "none", border: `1px solid ${T.gold}`, color: T.gold, borderRadius: 6, padding: "1px 8px", fontSize: 11, cursor: "pointer" }}>↪ Pasar a otro domo</button>}</span><span>S/ {fmt(d.totalConsumosSoles)}</span></div>
             </div>
           )}
         </div>
