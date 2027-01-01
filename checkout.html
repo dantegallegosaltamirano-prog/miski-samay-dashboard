@@ -724,7 +724,8 @@ function RevertirCheckout({ reservaId, staffGerencia, onListo }) {
   const inp = { width: "100%", background: T.bg, border: `1px solid ${T.cardBorder}`, borderRadius: 8, padding: "8px 10px", color: T.ivory, fontSize: 13, marginBottom: 8 };
   if (hecho) return (
     <div style={{ background: "rgba(107,143,113,0.12)", border: `1px solid ${T.green}`, borderRadius: 10, padding: 12, marginBottom: 14, fontSize: 12.5, lineHeight: 1.5 }}>
-      ✓ Check-out revertido: {hecho.reservas.length} cuenta(s) abiertas otra vez y {hecho.pagosAnulados} pago(s) anulados.
+      ✓ Check-out revertido: {hecho.reservas.length} cuenta(s) abiertas otra vez{(hecho.domos || []).length ? ` (${hecho.domos.join(", ")})` : ""} y {hecho.pagosAnulados} pago(s) anulados.
+      <div>Si falta reabrir algún domo de ese mismo cobro, ábrelo desde su ficha y revierte también.</div>
       {hecho.comprobantes.length > 0 && <div>Anula en HaylliERP: <b>{[...new Set(hecho.comprobantes.map((c) => c.numero))].join(", ")}</b>.</div>}
       <div>Ahora ve a <b>Check-out</b> y ciérrala de nuevo.</div>
     </div>
