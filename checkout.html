@@ -2336,6 +2336,8 @@ function VistaPreviaComprobanteCombo({ items, tipoComprobante, facturaRuc, factu
 }
 
 function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId, idsIniciales, porReserva }) {
+  // 1 ene 2027 (Dante): por defecto UNA sola boleta por moneda para todos los domos; opcional una por reserva
+  const [unaPorReserva, setUnaPorReserva] = useState(false);
   // Cuenta única (23 dic, Dante): un huésped con varias reservas seguidas (ej. Booking + días extra directos)
   // llega aquí con sus reservas ya marcadas, y sale un comprobante por cada reserva (porReserva).
   const [seleccionIds, setSeleccionIds] = useState(idsIniciales || []);
@@ -2630,7 +2632,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
           titularReservaId,
           pagos,
           staffId,
-          comprobantePorReserva: !!porReserva,
+          comprobantePorReserva: !!unaPorReserva,
           fechaEmision: fechaEmision.trim() || undefined,
         }),
       });
@@ -2968,6 +2970,10 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
           <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 12 }}>
             Se emitirá automáticamente al confirmar, itemizado por domo — uno por cada moneda distinta que se esté cobrando ({Object.keys(gruposComprobantePorMoneda).map(m => gruposComprobantePorMoneda[m].join("+")).join(" · ")}). Saldrá a nombre de <strong>{clienteTitular.nombreCompleto || "(elige titular en la pre-cuenta)"}</strong>.
           </div>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, marginBottom: 10, cursor: "pointer" }}>
+            <input type="checkbox" checked={unaPorReserva} onChange={(e) => setUnaPorReserva(e.target.checked)} />
+            <span>{unaPorReserva ? "Un comprobante por cada reserva (cada uno a nombre de su huésped)" : "Un solo comprobante para todos los domos (a nombre del titular)"} <span style={{ color: T.ivoryMuted }}>· marca para separar por reserva</span></span>
+          </label>
           <div style={{ display: "flex", gap: 6, marginBottom: tipoComprobante === "factura" ? 12 : 0 }}>
             {[{ valor: "boleta", label: "Boleta" }, { valor: "factura", label: "Factura" }].map((op) => (
               <button key={op.valor} onClick={() => setTipoComprobante(op.valor)} style={{
