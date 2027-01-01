@@ -334,7 +334,7 @@ return (
 {fechas.map((f) => <div key={f} style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0" }}>
 <span style={{ width: 120, fontSize: 12.5 }}>{fl(f)}</span>
 <span style={{ fontSize: 12, color: T.ivoryMuted }}>US$</span>
-<input type="number" min="0" step="1" value={vals[f] || ""} onChange={(e) => setVals({ ...vals, [f]: e.target.value })} style={{ width: 110, background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "6px 8px", fontSize: 13 }} />
+<input type="number" min="0" step="0.01" value={vals[f] || ""} onChange={(e) => setVals({ ...vals, [f]: e.target.value })} style={{ width: 110, background: T.card, border: `1px solid ${T.cardBorder}`, color: T.ivory, borderRadius: 8, padding: "6px 8px", fontSize: 13 }} />
 </div>)}
 <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}>
 <span style={{ fontSize: 12.5 }}>Total: <b style={{ color: T.gold }}>US$ {total.toFixed(2)}</b></span>
