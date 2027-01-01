@@ -2335,9 +2335,24 @@ function VistaPreviaComprobanteCombo({ items, tipoComprobante, facturaRuc, factu
   );
 }
 
+// 1 ene 2027 (Dante, caso Gustavo): en las listas de cuentas en casa, cada una con canal, fechas y tarifa, y las anuladas en Areca marcadas
+function detalleCuenta(h) {
+const f = (x) => x ? `${String(x).slice(8, 10)}/${String(x).slice(5, 7)}` : "";
+const n = h.fecha_llegada && h.fecha_salida ? Math.max(1, Math.round((Date.parse(String(h.fecha_salida).slice(0, 10)) - Date.parse(String(h.fecha_llegada).slice(0, 10))) / 86400000)) : null;
+const pn = Number(h.monto_total) > 0 && n ? Number(h.monto_total) / n : null;
+return [h.canal_origen || "Directo", h.fecha_llegada ? `${f(h.fecha_llegada)}–${f(h.fecha_salida)}` : "", pn ? `US$ ${pn.toFixed(2)}/noche` : "", h.areca_referencia ? `Areca ${String(h.areca_referencia).slice(0, 8)}` : ""].filter(Boolean).join(" · ");
+}
+async function quitarAnulada(h) {
+if (!window.confirm(`¿${h.codigo} — ${h.nombre_completo || ""} es una reserva ANULADA que quedó en la app? Se quita sin cobrar ni emitir boleta (solo si no tiene pagos ni consumos).`)) return false;
+try { const r = await fetch(`${API_BASE_URL}/api/reservas/${h.reserva_id}/anular-estadia`, { method: "POST" }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || "No se pudo quitar"); return true; }
+catch (e) { window.alert(e.message); return false; }
+}
+const btnAnulada = { marginLeft: "auto", background: "none", border: "1px solid #A83E32", color: "#D98A7D", borderRadius: 6, padding: "2px 8px", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" };
+
 function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId, idsIniciales, porReserva }) {
   // 1 ene 2027 (Dante): por defecto UNA sola boleta por moneda para todos los domos; opcional una por reserva
   const [unaPorReserva, setUnaPorReserva] = useState(false);
+  const [quitadasCombo, setQuitadasCombo] = useState([]);
   // Cuenta única (23 dic, Dante): un huésped con varias reservas seguidas (ej. Booking + días extra directos)
   // llega aquí con sus reservas ya marcadas, y sale un comprobante por cada reserva (porReserva).
   const [seleccionIds, setSeleccionIds] = useState(idsIniciales || []);
@@ -2715,7 +2730,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
           <div style={{ color: T.ivoryMuted, fontSize: 13, marginBottom: 20 }}>No hay huéspedes en casa hoy.</div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
-            {huespedes.map((h) => (
+            {huespedes.filter((h) => !quitadasCombo.includes(h.reserva_id)).map((h) => (
               <label key={h.reserva_id} style={{
                 display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "10px 14px", borderRadius: 10, cursor: "pointer",
                 border: seleccionIds.includes(h.reserva_id) ? `2px solid ${T.gold}` : `1px solid ${T.cardBorder}`,
@@ -2723,7 +2738,9 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
                 color: T.ivory, fontSize: 13.5,
               }}>
                 <input type="checkbox" checked={seleccionIds.includes(h.reserva_id)} onChange={() => toggleSeleccion(h.reserva_id)} />
-                <span><strong>{h.codigo}</strong> — {h.nombre_completo || "Por confirmar"}</span>
+                <span><strong>{h.codigo}</strong> — {h.nombre_completo || "Por confirmar"}{h.anulada_en_areca && <span style={{ color: "#D98A7D", fontWeight: 700 }}> · ANULADA EN ARECA</span>}
+                  <span style={{ display: "block", fontSize: 11.5, color: T.ivoryMuted }}>{detalleCuenta(h)}</span></span>
+                <button onClick={async (ev) => { ev.preventDefault(); ev.stopPropagation(); if (await quitarAnulada(h)) { setQuitadasCombo((q) => [...q, h.reserva_id]); if (seleccionIds.includes(h.reserva_id)) toggleSeleccion(h.reserva_id); } }} title="Quitar de la app una reserva anulada (sin cobrar)" style={btnAnulada}>✕ anulada</button>
               </label>
             ))}
           </div>
@@ -3560,7 +3577,7 @@ function CheckoutPantalla() {
           const parecido = (n) => { const o = norm(n); if (!o || !yo) return false; if (o === yo || o.includes(yo) || yo.includes(o)) return true; const pal = o.split(" ").filter((w) => w.length > 2); return pal.filter((w) => misPal.includes(w)).length >= 2; };
           const otras = huespedes.filter((h) => h.reserva_id !== reservaSel.reserva_id);
           if (!otras.length) return null;
-          const sugeridas = otras.filter((h) => parecido(h.nombre_completo));
+          const sugeridas = otras.filter((h) => parecido(h.nombre_completo) && !h.anulada_en_areca);
           const marcadas = marcaVarios || sugeridas.map((h) => h.reserva_id);
           const abierto = verVarios || sugeridas.length > 0;
           return <div style={{ background: "rgba(201,162,75,0.12)", border: `1px solid ${T.gold}`, borderRadius: 10, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
@@ -3571,12 +3588,11 @@ function CheckoutPantalla() {
               <label style={{ display: "flex", gap: 8, alignItems: "center", opacity: 0.85 }}><input type="checkbox" checked disabled /> <b>{reservaSel.codigo}</b> — {reservaSel.nombre_completo} (este)</label>
               {otras.map((h) => <label key={h.reserva_id} style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
                 <input type="checkbox" checked={marcadas.includes(h.reserva_id)} onChange={(ev) => setMarcaVarios(ev.target.checked ? [...marcadas, h.reserva_id] : marcadas.filter((x) => x !== h.reserva_id))} />
-                <b>{h.codigo}</b> — {h.nombre_completo || "Por confirmar"}{parecido(h.nombre_completo) ? <span style={{ color: T.gold }}> · mismo huésped?</span> : null}
+                <span><b>{h.codigo}</b> — {h.nombre_completo || "Por confirmar"}{h.anulada_en_areca && <span style={{ color: "#D98A7D", fontWeight: 700 }}> · ANULADA EN ARECA</span>}{parecido(h.nombre_completo) ? <span style={{ color: T.gold }}> · mismo huésped?</span> : null}
+                <span style={{ display: "block", fontSize: 11, color: T.ivoryMuted }}>{detalleCuenta(h)}</span></span>
                 <button onClick={async (ev) => { ev.preventDefault(); ev.stopPropagation();
-                  if (!window.confirm(`¿${h.codigo} — ${h.nombre_completo || ""} es una reserva ANULADA que quedó en la app? Se quita sin cobrar ni emitir boleta (solo si no tiene pagos ni consumos).`)) return;
-                  try { const r = await fetch(`${API_BASE_URL}/api/reservas/${h.reserva_id}/anular-estadia`, { method: "POST" }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || "No se pudo quitar");
-                    setHuespedes((l) => l.filter((x) => x.reserva_id !== h.reserva_id)); setMarcaVarios(marcadas.filter((x) => x !== h.reserva_id)); } catch (e) { window.alert(e.message); } }}
-                  title="Quitar de la app una reserva anulada (sin cobrar)" style={{ marginLeft: "auto", background: "none", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 6, padding: "1px 7px", fontSize: 10.5, cursor: "pointer" }}>✕ anulada</button></label>)}
+                  if (await quitarAnulada(h)) { setHuespedes((l) => l.filter((x) => x.reserva_id !== h.reserva_id)); setMarcaVarios(marcadas.filter((x) => x !== h.reserva_id)); } }}
+                  title="Quitar de la app una reserva anulada (sin cobrar)" style={btnAnulada}>✕ anulada</button></label>)}
             </div>
             <button disabled={!marcadas.length} onClick={() => { setCuentaUnica([reservaSel.reserva_id, ...marcadas]); setModoCombo(true); }} style={{ marginTop: 8, background: marcadas.length ? T.gold : T.cardBorder, color: "#1C1A20", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: marcadas.length ? "pointer" : "default" }}>🧾 Cobrar {marcadas.length + 1} domos juntos</button>
             <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 4 }}>Una sola pre-cuenta y un solo cobro; sale una sola boleta con una línea por domo (puedes separarla por reserva en el cobro).</div>
