@@ -84,7 +84,15 @@ function FilaReserva({ r, children }) {
   );
 }
 
-function SeccionPendientesCheckout({ lista }) {
+function SeccionPendientesCheckout({ lista: lista0 }) {
+  // 1 ene 2027 (Dante, Gustavo): las anuladas en Areca salen marcadas y se quitan sin cobrar ni facturar
+  const [quitadas, setQuitadas] = useState([]);
+  const lista = lista0.filter((r) => !quitadas.includes(r.reserva_id));
+  async function quitar(r) {
+    if (!window.confirm(`¿${r.domo_codigo || ""} — ${r.nombre_completo || ""} es una reserva ANULADA? Se quita sin cobrar ni emitir boleta (solo si no tiene pagos ni consumos).`)) return;
+    try { const x = await fetch(`${API_BASE_URL}/api/reservas/${r.reserva_id}/anular-estadia`, { method: "POST" }); const j = await x.json(); if (!x.ok || j.error) throw new Error(j.error || "No se pudo quitar"); setQuitadas((q) => [...q, r.reserva_id]); }
+    catch (e) { window.alert(e.message); }
+  }
   return (
     <div style={cardStyle}>
       <div style={sectionTitleStyle}>🕓 Con check-in, sin check-out todavía ({lista.length})</div>
@@ -97,7 +105,9 @@ function SeccionPendientesCheckout({ lista }) {
         <div>
           {lista.map((r) => (
             <FilaReserva key={r.reserva_id} r={r}>
-              <a
+              {r.anulada_en_areca && <span style={{ color: "#D98A7D", fontWeight: 700, fontSize: 11.5, whiteSpace: "nowrap" }}>ANULADA EN ARECA</span>}
+              <button onClick={() => quitar(r)} title="Quitar de la app una reserva anulada (sin cobrar ni facturar)" style={{ background: "none", border: "1px solid #A83E32", color: "#D98A7D", borderRadius: 8, padding: "6px 10px", fontSize: 11.5, cursor: "pointer", whiteSpace: "nowrap" }}>✕ anulada</button>
+              {!r.anulada_en_areca && <a
                 href={`checkout.html?id=${r.reserva_id}`}
                 style={{
                   background: T.gold, color: "#1C1A20", padding: "7px 14px", borderRadius: 8,
@@ -105,7 +115,7 @@ function SeccionPendientesCheckout({ lista }) {
                 }}
               >
                 Completar cierre →
-              </a>
+              </a>}
             </FilaReserva>
           ))}
         </div>
