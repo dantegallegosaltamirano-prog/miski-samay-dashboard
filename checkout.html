@@ -3571,10 +3571,15 @@ function CheckoutPantalla() {
               <label style={{ display: "flex", gap: 8, alignItems: "center", opacity: 0.85 }}><input type="checkbox" checked disabled /> <b>{reservaSel.codigo}</b> — {reservaSel.nombre_completo} (este)</label>
               {otras.map((h) => <label key={h.reserva_id} style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
                 <input type="checkbox" checked={marcadas.includes(h.reserva_id)} onChange={(ev) => setMarcaVarios(ev.target.checked ? [...marcadas, h.reserva_id] : marcadas.filter((x) => x !== h.reserva_id))} />
-                <b>{h.codigo}</b> — {h.nombre_completo || "Por confirmar"}{parecido(h.nombre_completo) ? <span style={{ color: T.gold }}> · mismo huésped?</span> : null}</label>)}
+                <b>{h.codigo}</b> — {h.nombre_completo || "Por confirmar"}{parecido(h.nombre_completo) ? <span style={{ color: T.gold }}> · mismo huésped?</span> : null}
+                <button onClick={async (ev) => { ev.preventDefault(); ev.stopPropagation();
+                  if (!window.confirm(`¿${h.codigo} — ${h.nombre_completo || ""} es una reserva ANULADA que quedó en la app? Se quita sin cobrar ni emitir boleta (solo si no tiene pagos ni consumos).`)) return;
+                  try { const r = await fetch(`${API_BASE_URL}/api/reservas/${h.reserva_id}/anular-estadia`, { method: "POST" }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || "No se pudo quitar");
+                    setHuespedes((l) => l.filter((x) => x.reserva_id !== h.reserva_id)); setMarcaVarios(marcadas.filter((x) => x !== h.reserva_id)); } catch (e) { window.alert(e.message); } }}
+                  title="Quitar de la app una reserva anulada (sin cobrar)" style={{ marginLeft: "auto", background: "none", border: `1px solid ${T.cardBorder}`, color: T.ivoryMuted, borderRadius: 6, padding: "1px 7px", fontSize: 10.5, cursor: "pointer" }}>✕ anulada</button></label>)}
             </div>
             <button disabled={!marcadas.length} onClick={() => { setCuentaUnica([reservaSel.reserva_id, ...marcadas]); setModoCombo(true); }} style={{ marginTop: 8, background: marcadas.length ? T.gold : T.cardBorder, color: "#1C1A20", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: marcadas.length ? "pointer" : "default" }}>🧾 Cobrar {marcadas.length + 1} domos juntos</button>
-            <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 4 }}>Una sola pre-cuenta y un solo cobro; sale un comprobante por cada reserva o canal.</div>
+            <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 4 }}>Una sola pre-cuenta y un solo cobro; sale una sola boleta con una línea por domo (puedes separarla por reserva en el cobro).</div>
             </React.Fragment>}
           </div>;
         })()}
