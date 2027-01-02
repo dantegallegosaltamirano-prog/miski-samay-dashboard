@@ -2987,10 +2987,16 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
           <div style={{ fontSize: 11.5, color: T.ivoryMuted, marginBottom: 12 }}>
             Se emitirá automáticamente al confirmar, itemizado por domo — uno por cada moneda distinta que se esté cobrando ({Object.keys(gruposComprobantePorMoneda).map(m => gruposComprobantePorMoneda[m].join("+")).join(" · ")}). Saldrá a nombre de <strong>{clienteTitular.nombreCompleto || "(elige titular en la pre-cuenta)"}</strong>.
           </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, marginBottom: 10, cursor: "pointer" }}>
-            <input type="checkbox" checked={unaPorReserva} onChange={(e) => setUnaPorReserva(e.target.checked)} />
-            <span>{unaPorReserva ? "Un comprobante por cada reserva (cada uno a nombre de su huésped)" : "Un solo comprobante para todos los domos (a nombre del titular)"} <span style={{ color: T.ivoryMuted }}>· marca para separar por reserva</span></span>
-          </label>
+          {/* 2 ene 2027 (Dante, Juan José Herrera: salieron 4 boletas): la casilla confundía; ahora dos opciones claras */}
+          <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+            {[{ v: false, t: "1 boleta por moneda (todos los domos juntos)" }, { v: true, t: "1 boleta por cada domo/reserva" }].map((op) => (
+              <button key={String(op.v)} onClick={() => setUnaPorReserva(op.v)} style={{ flex: 1, padding: "8px 6px", borderRadius: 8, cursor: "pointer", fontSize: 12, fontWeight: 600,
+                border: unaPorReserva === op.v ? `2px solid ${T.gold}` : `1px solid ${T.cardBorder}`, background: unaPorReserva === op.v ? "rgba(201,162,75,0.15)" : T.bg, color: T.ivory }}>{unaPorReserva === op.v ? "● " : "○ "}{op.t}</button>))}
+          </div>
+          <div style={{ fontSize: 11.5, color: unaPorReserva ? T.amber : T.ivoryMuted, marginBottom: 10 }}>
+            {(() => { const nMon = Object.keys(gruposComprobantePorMoneda).length; const nDom = (folioCombo?.domos || []).length;
+              return unaPorReserva ? `Saldrán varias boletas: una por cada domo y moneda (hasta ${nMon * nDom}).` : `Saldrá${nMon === 1 ? "" : "n"} ${nMon} boleta${nMon === 1 ? "" : "s"}${nMon > 1 ? " (una en dólares y otra en soles)" : ""}, con una línea por domo.`; })()}
+          </div>
           <div style={{ display: "flex", gap: 6, marginBottom: tipoComprobante === "factura" ? 12 : 0 }}>
             {[{ valor: "boleta", label: "Boleta" }, { valor: "factura", label: "Factura" }].map((op) => (
               <button key={op.valor} onClick={() => setTipoComprobante(op.valor)} style={{
