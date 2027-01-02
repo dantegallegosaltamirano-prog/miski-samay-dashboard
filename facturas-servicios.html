@@ -196,7 +196,7 @@ padding: "12px 0", fontSize: 14, fontWeight: 700, cursor: enviando ? "default" :
 );
 }
 
-function FilaFactura({ f, onMarcarPagado, onReintentar, onDescartar, onAnular }) {
+function FilaFactura({ f, onMarcarPagado, onReintentar, onDescartar, onAnular, onDesanular }) {
 const [anulando, setAnulando] = useState(false);
 const hoy = hoyISO();
 const vencida = f.estado_pago === "pendiente" && String(f.fecha_vencimiento).slice(0, 10) < hoy;
@@ -234,6 +234,9 @@ Emitida: {fechaCorta(f.fecha_emision)} · Vence: {fechaCorta(f.fecha_vencimiento
 </div>
 
 <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
+{f.comprobante_estado === "anulado" && f.numero_comprobante && onDesanular && (
+<button onClick={() => { if (window.confirm(`¿La ${f.numero_comprobante} NO estaba anulada en HaylliERP? Vuelve a contar como emitida y sale en el reporte del mes.`)) onDesanular(f.id); }} style={{ background: "none", border: `1px solid ${T.gold}`, color: T.gold, borderRadius: 8, padding: "4px 10px", fontSize: 11.5, cursor: "pointer" }}>↩ No estaba anulada</button>
+)}
 {f.comprobante_estado === "emitido" && (
 <a href={`${API_BASE_URL}/api/facturas-servicios/${f.id}/comprobante-pdf`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11.5, color: T.green }}>Ver PDF</a>
 )}
@@ -312,6 +315,11 @@ async function anular(id) {
 await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/marcar-anulada`, { method: "POST" });
 cargar();
 }
+async function desanular(id) {
+const r = await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/desmarcar-anulada`, { method: "POST" });
+const j = await r.json().catch(() => ({})); if (!r.ok || j.error) window.alert(j.error || "No se pudo deshacer");
+cargar();
+}
 async function descartar(id) {
 await fetch(`${API_BASE_URL}/api/facturas-servicios/${id}/descartar`, { method: "POST" });
 cargar();
@@ -365,7 +373,7 @@ return (
 ) : (
 <div style={{ marginBottom: 20 }}>
 {pendientes.map((f) => (
-<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} onAnular={anular} />
+<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} onAnular={anular} onDesanular={desanular} />
 ))}
 </div>
 )}
@@ -378,7 +386,7 @@ background: "transparent", border: "none", color: T.ivoryMuted, fontSize: 13, fo
 {verPagadas ? "▾" : "▸"} Pagadas ({pagadas.length})
 </button>
 {verPagadas && pagadas.map((f) => (
-<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} onAnular={anular} />
+<FilaFactura key={f.id} f={f} onMarcarPagado={marcarPagado} onReintentar={reintentar} onDescartar={descartar} onAnular={anular} onDesanular={desanular} />
 ))}
 </div>
 )}
