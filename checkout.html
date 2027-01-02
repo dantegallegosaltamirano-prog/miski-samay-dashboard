@@ -2740,7 +2740,7 @@ function CheckoutCombinado({ huespedes, cargandoHuespedes, puedeEmitir, staffId,
                 <input type="checkbox" checked={seleccionIds.includes(h.reserva_id)} onChange={() => toggleSeleccion(h.reserva_id)} />
                 <span><strong>{h.codigo}</strong> — {h.nombre_completo || "Por confirmar"}{h.anulada_en_areca && <span style={{ color: "#D98A7D", fontWeight: 700 }}> · ANULADA EN ARECA</span>}
                   <span style={{ display: "block", fontSize: 11.5, color: T.ivoryMuted }}>{detalleCuenta(h)}</span></span>
-                <button onClick={async (ev) => { ev.preventDefault(); ev.stopPropagation(); if (await quitarAnulada(h)) { setQuitadasCombo((q) => [...q, h.reserva_id]); if (seleccionIds.includes(h.reserva_id)) toggleSeleccion(h.reserva_id); } }} title="Quitar de la app una reserva anulada (sin cobrar)" style={btnAnulada}>✕ anulada</button>
+                {h.anulada_en_areca && <button onClick={async (ev) => { ev.preventDefault(); ev.stopPropagation(); if (await quitarAnulada(h)) { setQuitadasCombo((q) => [...q, h.reserva_id]); if (seleccionIds.includes(h.reserva_id)) toggleSeleccion(h.reserva_id); } }} title="Quitar de la app una reserva anulada (sin cobrar)" style={btnAnulada}>✕ anulada</button>}
               </label>
             ))}
           </div>
@@ -3590,9 +3590,9 @@ function CheckoutPantalla() {
                 <input type="checkbox" checked={marcadas.includes(h.reserva_id)} onChange={(ev) => setMarcaVarios(ev.target.checked ? [...marcadas, h.reserva_id] : marcadas.filter((x) => x !== h.reserva_id))} />
                 <span><b>{h.codigo}</b> — {h.nombre_completo || "Por confirmar"}{h.anulada_en_areca && <span style={{ color: "#D98A7D", fontWeight: 700 }}> · ANULADA EN ARECA</span>}{parecido(h.nombre_completo) ? <span style={{ color: T.gold }}> · mismo huésped?</span> : null}
                 <span style={{ display: "block", fontSize: 11, color: T.ivoryMuted }}>{detalleCuenta(h)}</span></span>
-                <button onClick={async (ev) => { ev.preventDefault(); ev.stopPropagation();
+                {h.anulada_en_areca && <button onClick={async (ev) => { ev.preventDefault(); ev.stopPropagation();
                   if (await quitarAnulada(h)) { setHuespedes((l) => l.filter((x) => x.reserva_id !== h.reserva_id)); setMarcaVarios(marcadas.filter((x) => x !== h.reserva_id)); } }}
-                  title="Quitar de la app una reserva anulada (sin cobrar)" style={btnAnulada}>✕ anulada</button></label>)}
+                  title="Quitar de la app una reserva anulada (sin cobrar)" style={btnAnulada}>✕ anulada</button>}</label>)}
             </div>
             <button disabled={!marcadas.length} onClick={() => { setCuentaUnica([reservaSel.reserva_id, ...marcadas]); setModoCombo(true); }} style={{ marginTop: 8, background: marcadas.length ? T.gold : T.cardBorder, color: "#1C1A20", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: marcadas.length ? "pointer" : "default" }}>🧾 Cobrar {marcadas.length + 1} domos juntos</button>
             <div style={{ fontSize: 11, color: T.ivoryMuted, marginTop: 4 }}>Una sola pre-cuenta y un solo cobro; sale una sola boleta con una línea por domo (puedes separarla por reserva en el cobro).</div>
